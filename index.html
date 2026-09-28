@@ -1,0 +1,504 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover, maximum-scale=1">
+<meta name="theme-color" content="#0f172a" id="themeColorMeta">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icons/icon-192.png">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+<title>Quaderno d'Inglese — Gemini (privato)</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=DM+Sans:ital,opsz,wght@0,9..40,400;0,9..40,500;0,9..40,600;0,9..40,700;1,9..40,400&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="css/app.css">
+</head>
+<body>
+<div id="app">
+  <!-- Top bar -->
+  <header class="topbar">
+    <div class="brand">
+      <span class="brand-flag">🇬🇧</span>
+      <div>
+        <strong>Quaderno</strong>
+        <small id="topModelHint">Gemini</small>
+      </div>
+    </div>
+    <button type="button" class="icon-btn" id="themeToggle" title="Tema" aria-label="Cambia tema">◐</button>
+  </header>
+
+  <!-- Screens -->
+  <main id="main">
+    <!-- HOME -->
+    <section class="screen active" data-screen="home">
+      <div class="hero">
+        <h1>Ciao 👋</h1>
+        <p>Studia inglese offline: corso, dialoghi, Oxford, ripasso e scrittura.</p>
+      </div>
+      <div class="stats-row" id="homeStats">
+        <div class="stat"><b id="statWords">0</b><span>parole</span></div>
+        <div class="stat"><b id="statDue">0</b><span>da ripassare</span></div>
+        <div class="stat"><b id="statStreak">0</b><span>giorni</span></div>
+        <div class="stat"><b id="statMinutes">0</b><span>min studio</span></div>
+      </div>
+      <div class="action-grid">
+        <button type="button" class="action-card primary course-home-card" data-go="course">
+          <span class="ac-icon">📖</span>
+          <strong>Corso A1–A2</strong>
+          <small id="homeCourseSub">94 lezioni · offline</small>
+        </button>
+        <button type="button" class="action-card" data-go="talk">
+          <span class="ac-icon">💬</span>
+          <strong>Dialoghi</strong>
+          <small>Conversazioni guidate offline</small>
+        </button>
+        <button type="button" class="action-card" data-go="repeat">
+          <span class="ac-icon">🎤</span>
+          <strong>Ripeti</strong>
+          <small>Ascolta e ripeti</small>
+        </button>
+        <button type="button" class="action-card" data-go="learn">
+          <span class="ac-icon">📚</span>
+          <strong>Oxford / Vocabolario</strong>
+          <small>Parole + ripasso</small>
+        </button>
+        <button type="button" class="action-card" data-go="write">
+          <span class="ac-icon">✍️</span>
+          <strong>Scrivi</strong>
+          <small>Guidato + esempio</small>
+        </button>
+      </div>
+      <div class="card soft" id="homeTip">
+        <strong>Suggerimento</strong>
+        <p id="homeTipText">Corso offline + Tutor Gemini (Impostazioni → API key) per spiegare le lezioni A1–B2.</p>
+      </div>
+    </section>
+
+    <!-- TALK / CONVERSAZIONE -->
+    <section class="screen" data-screen="talk">
+      <div class="screen-head">
+        <h2>Dialoghi</h2>
+        <button type="button" class="text-btn" id="clearTalk">Pulisci</button>
+      </div>
+      <div class="chip-row" id="dialogueChips">
+        <button type="button" id="dlgStart" class="chip-primary">🎬 Scegli dialogo</button>
+        <button type="button" id="dlgRandom" class="chip">🎲 A caso</button>
+        <button type="button" id="dlgNextHint">💡 Suggerimento</button>
+      </div>
+      <div class="dlg-picker" id="dlgPicker" hidden>
+        <p class="dlg-picker-title">Scegli una conversazione offline</p>
+        <div class="dlg-picker-list" id="dlgPickerList"></div>
+      </div>
+      <div class="chat-thread" id="talkThread">
+        <div class="empty-chat" id="talkEmpty">
+          🎬 Dialogo guidato · 🎙️ parla la risposta · Gemini corregge. Oppure chat libera con key.
+        </div>
+      </div>
+      <div class="composer talk-composer">
+        <button type="button" class="ghost-btn" id="dlgUseReply" title="Risposta script">💡</button>
+        <button type="button" class="mic-talk" id="talkMic" title="Parla in inglese">🎙️</button>
+        <textarea id="talkInput" rows="1" placeholder="Scrivi o parla la tua risposta…" enterkeyhint="send"></textarea>
+        <button type="button" class="send-btn" id="talkSend" disabled>Invia</button>
+      </div>
+      <div class="status-line" id="talkStatus"></div>
+    </section>
+
+    <!-- REPEAT -->
+    <section class="screen" data-screen="repeat">
+      <div class="screen-head">
+        <h2>Ascolta e ripeti</h2>
+        <span class="badge" id="rtDiffBadge">Diff. 3/10</span>
+      </div>
+      <div class="chip-row" id="listenLevelChips" role="tablist" aria-label="Livello">
+        <button type="button" class="chip active" data-rtlevel="A1">A1</button>
+        <button type="button" class="chip" data-rtlevel="A2">A2</button>
+        <button type="button" class="chip" data-rtlevel="B1">B1</button>
+        <button type="button" class="chip" data-rtlevel="B2">B2</button>
+      </div>
+      <div class="chip-row" id="listenChips"></div>
+      <div class="card center-card">
+        <p class="label" id="rtPackLabel">Frase</p>
+        <p class="sentence" id="rtSentence">Scegli un tema o premi Prossima</p>
+        <p class="trans" id="rtItTrans" hidden></p>
+        <div class="btn-row">
+          <button type="button" class="ghost-btn" id="rtListen">🔊 EN</button>
+          <button type="button" class="ghost-btn" id="rtListenBoth">🔊 EN+IT</button>
+          <button type="button" class="ghost-btn" id="rtShowIt">IT</button>
+          <button type="button" class="ghost-btn" id="rtNew">Prossima</button>
+        </div>
+        <button type="button" class="mic-big" id="rtMic" title="Parla">🎙️</button>
+        <p class="hint" id="rtHint">Ascolta, poi ripeti ad alta voce</p>
+      </div>
+      <div class="card result-card" id="rtResult" hidden>
+        <div class="result-row"><span class="k">Hai detto</span><div id="rtSaid"></div></div>
+        <div class="result-row"><span class="k">Traduzione</span><div id="rtTrans" class="teal"></div></div>
+        <div class="result-row"><span class="k">Valutazione</span><div id="rtVerdict"></div></div>
+      </div>
+      <div class="status-line" id="rtStatus"></div>
+      <div class="diff-control">
+        <label>Difficoltà frasi libere <b id="rtDiffVal">3</b></label>
+        <input type="range" id="rtDiff" min="1" max="10" value="3">
+      </div>
+    </section>
+
+    <!-- LEARN / VOCAB -->
+    <section class="screen" data-screen="learn">
+      <div class="screen-head">
+        <h2>Vocabolario</h2>
+      </div>
+      <div class="seg-control" id="learnTabs">
+        <button type="button" class="seg active" data-mode="review">Ripasso</button>
+        <button type="button" class="seg" data-mode="oxford">Oxford</button>
+        <button type="button" class="seg" data-mode="write">Scrivi</button>
+        <button type="button" class="seg" data-mode="list">Elenco</button>
+      </div>
+
+      <div class="learn-panel active" data-mode="review">
+        <div class="card center-card" id="reviewCard">
+          <p class="label" id="reviewMeta">Nessuna parola</p>
+          <p class="sentence" id="reviewWord">—</p>
+          <p class="trans" id="reviewTrans" hidden></p>
+          <div class="btn-row" id="reviewRevealRow">
+            <button type="button" class="primary-btn" id="reviewReveal">Mostra</button>
+          </div>
+          <div class="rate-row" id="reviewRates" hidden>
+            <button type="button" class="rate-btn" data-q="1">Difficile</button>
+            <button type="button" class="rate-btn" data-q="3">Ok</button>
+            <button type="button" class="rate-btn" data-q="5">Facile</button>
+          </div>
+        </div>
+        <p class="hint center" id="reviewEmpty">Aggiungi parole dalla conversazione o da Oxford.</p>
+      </div>
+
+      <div class="learn-panel" data-mode="oxford">
+        <div class="oxford-toolbar">
+          <select id="oxfordLevel">
+            <option value="A1">A1</option>
+            <option value="A2">A2</option>
+            <option value="B1">B1</option>
+            <option value="B2">B2</option>
+            <option value="all">Tutti</option>
+          </select>
+          <button type="button" class="ghost-btn" id="oxfordNext">Prossima</button>
+        </div>
+        <label class="toggle oxford-auto-toggle">
+          <span>Auto avanza (lento)</span>
+          <input type="checkbox" id="oxfordAuto">
+        </label>
+        <div class="card center-card" id="oxfordCard">
+          <p class="label" id="oxfordPos">—</p>
+          <p class="sentence" id="oxfordWord">—</p>
+          <p class="trans" id="oxfordTrans">…</p>
+          <p class="example" id="oxfordEx"></p>
+          <div class="btn-row oxford-actions">
+            <button type="button" class="ghost-btn" id="oxfordSpeak">🔊 EN+IT</button>
+            <button type="button" class="primary-btn" id="oxfordAdd">+ Vocabolario</button>
+            <button type="button" class="ghost-btn" id="oxfordNext2">Prossima →</button>
+          </div>
+          <p class="hint center" id="oxfordAutoHint">Ascolta EN e IT, poi scegli: salva o prossima</p>
+        </div>
+      </div>
+
+      <div class="learn-panel" data-mode="write">
+        <div class="chip-row" id="writeLevelChips" role="tablist" aria-label="Livello">
+          <button type="button" class="chip active" data-wlevel="A1">A1</button>
+          <button type="button" class="chip" data-wlevel="A2">A2</button>
+          <button type="button" class="chip" data-wlevel="B1">B1</button>
+          <button type="button" class="chip" data-wlevel="B2">B2</button>
+        </div>
+        <div class="chip-row" id="writeChips"></div>
+        <div class="card write-card">
+          <p class="label" id="writeLevel">A1</p>
+          <h3 id="writeTitle">—</h3>
+          <p id="writePrompt">Scegli un tema sopra.</p>
+          <div class="tips" id="writeTips"></div>
+          <label class="field">
+            <span>La tua risposta in inglese</span>
+            <textarea id="writeInput" rows="5" placeholder="Write here…"></textarea>
+          </label>
+          <div class="btn-row">
+            <button type="button" class="primary-btn" id="writeCheck">Controlla</button>
+            <button type="button" class="ghost-btn" id="writeExample">Esempio</button>
+            <button type="button" class="ghost-btn" id="writeNext">Altro tema</button>
+          </div>
+          <div class="write-feedback" id="writeFeedback" hidden></div>
+        </div>
+      </div>
+
+      <div class="learn-panel" data-mode="list">
+        <div class="list-add">
+          <input type="text" id="manualWord" placeholder="Parola in inglese">
+          <input type="text" id="manualTrans" placeholder="Traduzione IT">
+          <button type="button" class="primary-btn" id="manualAdd">Aggiungi</button>
+        </div>
+        <div class="vocab-list" id="vocabList"></div>
+      </div>
+    </section>
+
+    
+    <!-- COURSE A1 -->
+    <section class="screen" data-screen="course">
+      <!-- Lista lezioni -->
+      <div id="courseOverview">
+        <div class="screen-head">
+          <h2>Corso A1–A2</h2>
+          <span class="badge" id="courseProgressBadge">0/42</span>
+        </div>
+        <div class="card course-hero">
+          <div class="course-hero-top">
+            <div>
+              <span class="label">Studia offline, passo dopo passo</span>
+              <strong id="courseHeroTitle">94 lezioni</strong>
+            </div>
+            <div class="course-ring" id="courseRing"><span id="courseRingPct">0%</span></div>
+          </div>
+          <div class="course-progress-bar"><i id="courseProgressBar" style="width:0%"></i></div>
+          <p class="hint" id="courseHeroHint">Ogni lezione: Impara → Ascolta → Controlla → Completa</p>
+          <button type="button" class="primary-btn" id="courseContinue" style="width:100%;margin-top:10px">Inizia</button>
+        </div>
+        <div class="course-units" id="courseUnits"></div>
+        <div id="courseList" class="course-list"></div>
+      </div>
+
+      <!-- Vista lezione a schermo intero (sotto header app) -->
+      <div id="courseLesson" class="course-lesson" hidden>
+        <div class="lesson-top">
+          <div>
+            <span class="label" id="courseDayLabel">LEZIONE</span>
+            <h2 id="courseLessonTitle">—</h2>
+            <p class="hint" id="courseLessonDesc">Parole, frasi e quiz offline.</p>
+          </div>
+          <div class="btn-row" style="flex-wrap:wrap;justify-content:flex-end;gap:6px">
+            <button type="button" class="primary-btn" id="courseTutorExplain" title="Spiega con Gemini">🎓 Spiega</button>
+            <button type="button" class="ghost-btn" id="courseGenPhrases" title="5 frasi con Gemini">✨ 5 frasi</button>
+            <button type="button" class="ghost-btn" id="courseBack">Chiudi</button>
+          </div>
+        </div>
+        <div class="lesson-steps" id="courseSteps">
+          <button type="button" class="lstep active" data-cstep="1">1 Impara</button>
+          <button type="button" class="lstep" data-cstep="2">2 Ascolta</button>
+          <button type="button" class="lstep" data-cstep="3">3 Controlla</button>
+          <button type="button" class="lstep" data-cstep="4">4 Completa</button>
+        </div>
+
+        <div id="courseStep1" class="lesson-panel">
+          <h4 class="lesson-h">Parole chiave</h4>
+          <p class="hint">Tocca una parola per ascoltarla (EN + IT).</p>
+          <div id="courseWordChips" class="word-chips"></div>
+          <h4 class="lesson-h">Frasi modello</h4>
+          <div id="coursePhraseList" class="phrase-cards"></div>
+          <button type="button" class="primary-btn" id="courseToStep2" style="width:100%;margin-top:12px">Continua: Ascolta →</button>
+        </div>
+
+        <div id="courseStep2" class="lesson-panel" hidden>
+          <div class="card soft">
+            <strong>🎧 Prova a dirlo</strong>
+            <p id="coursePracticePrompt">Ripeti la frase.</p>
+            <p class="sentence" id="coursePracticeEn">—</p>
+            <p class="trans" id="coursePracticeIt"></p>
+            <div class="btn-row" style="margin-top:10px">
+              <button type="button" class="ghost-btn" id="coursePracticeListen">🔊 Ascolta</button>
+              <button type="button" class="primary-btn" id="coursePracticeSpeak">🎤 Parla</button>
+            </div>
+            <p class="hint" id="coursePracticeResult"></p>
+            <button type="button" class="ghost-btn" id="coursePracticeNext" style="width:100%;margin-top:8px">Altra frase</button>
+          </div>
+          <button type="button" class="primary-btn" id="courseToStep3" style="width:100%;margin-top:12px">Continua: Controlla →</button>
+        </div>
+
+        <div id="courseStep3" class="lesson-panel" hidden>
+          <h4 class="lesson-h">3 · Controllo rapido</h4>
+          <div id="courseQuiz" class="course-panel"></div>
+        </div>
+
+        <div id="courseStep4" class="lesson-panel" hidden>
+          <div class="card center-card">
+            <p class="label">Lezione</p>
+            <p class="sentence" id="courseCompleteTitle">Completata</p>
+            <p class="hint" id="courseCompleteScore"></p>
+            <button type="button" class="primary-btn" id="courseCompleteBtn" style="width:100%">✓ Completa lezione</button>
+            <button type="button" class="ghost-btn" id="courseListenAll" style="width:100%;margin-top:8px">🔊 Ascolta tutto</button>
+          </div>
+        </div>
+
+        <div class="lesson-footer-actions">
+          <button type="button" class="ghost-btn" id="courseListenAll2">🔊 Ascolta tutto</button>
+          <button type="button" class="primary-btn" id="courseJumpComplete">✓ Completa</button>
+        </div>
+      </div>
+    </section>
+
+
+    <!-- TUTOR GEMINI -->
+    <section class="screen" data-screen="tutor">
+      <div class="screen-head">
+        <h2>Tutor AI</h2>
+        <div class="screen-head-actions">
+          <span class="badge" id="tutorKeyBadge">Key?</span>
+          <button type="button" class="text-btn" id="clearTutor">Pulisci</button>
+        </div>
+      </div>
+
+      <div class="seg-row" id="tutorModeTabs" role="tablist">
+        <button type="button" class="seg active" data-tmode="lesson">Lezione</button>
+        <button type="button" class="seg" data-tmode="tools">Strumenti</button>
+      </div>
+
+      <div id="tutorPanelLesson" class="tutor-panel">
+        <div class="chip-row" id="tutorLevelChips">
+          <button type="button" class="chip active" data-tlevel="A1">A1</button>
+          <button type="button" class="chip" data-tlevel="A2">A2</button>
+          <button type="button" class="chip" data-tlevel="B1">B1</button>
+          <button type="button" class="chip" data-tlevel="B2">B2</button>
+        </div>
+        <label class="field">
+          <span>Lezione</span>
+          <select id="tutorLesson" class="tutor-lesson-select"></select>
+        </label>
+        <div class="tutor-actions">
+          <button type="button" class="primary-btn" id="tutorExplainBtn" data-tq="explain">📖 Spiega lezione</button>
+        </div>
+        <div class="chip-row tutor-quick-wrap" id="tutorQuick">
+          <button type="button" class="chip" data-tq="examples">Esempi</button>
+          <button type="button" class="chip" data-tq="mistakes">Errori tipici</button>
+          <button type="button" class="chip" data-tq="practice">Esercizio</button>
+        </div>
+      </div>
+
+      <div id="tutorPanelTools" class="tutor-panel" hidden>
+        <label class="field">
+          <span>Traduci / parafrasa</span>
+          <textarea id="homeParaInput" rows="2" placeholder="Frase in IT o EN…"></textarea>
+        </label>
+        <div class="btn-row tutor-tools-btns">
+          <button type="button" class="primary-btn" id="homeParaBtn">🔄 Parafrasa</button>
+          <button type="button" class="ghost-btn" id="homeWeeklySummary">📅 Riepilogo</button>
+          <button type="button" class="ghost-btn" id="clearGeminiOut">Pulisci</button>
+        </div>
+        <div id="homeGeminiOut" class="gemini-out" hidden></div>
+      </div>
+
+      <div class="tutor-chat-wrap">
+        <div class="chat-thread" id="tutorThread">
+          <div class="empty-chat" id="tutorEmpty">
+            Scegli una lezione → «Spiega», oppure scrivi una domanda.
+          </div>
+        </div>
+        <div class="composer tutor-composer">
+          <textarea id="tutorInput" rows="1" placeholder="Chiedi qualcosa…" enterkeyhint="send"></textarea>
+          <button type="button" class="send-btn" id="tutorSend" disabled>Invia</button>
+        </div>
+        <div class="status-line" id="tutorStatus"></div>
+      </div>
+    </section>
+
+
+    <!-- SETTINGS -->
+    <section class="screen" data-screen="settings">
+      <div class="screen-head"><h2>Impostazioni</h2></div>
+
+
+      <div class="card settings-card" style="border-color: color-mix(in srgb, #a78bfa 40%, transparent);">
+        <h3>🤖 Gemini (solo tua copia)</h3>
+        <p class="hint">Inserisci la tua API key Google AI Studio. Non viene inviata a nessun server tuo: solo a Google. Non pubblicare questa build sullo store.</p>
+        <label class="field">
+          <span>API Key</span>
+          <input type="password" id="apiKey" placeholder="AIza…" autocomplete="off" spellcheck="false">
+        </label>
+        <label class="field">
+          <span>Modello</span>
+          <select id="model">
+            <option value="gemini-3.6-flash">gemini-3.6-flash</option>
+            <option value="gemini-3.5-flash">gemini-3.5-flash</option>
+            <option value="gemini-3.5-flash-lite">gemini-3.5-flash-lite</option>
+            <option value="gemini-3.1-flash-lite">gemini-3.1-flash-lite</option>
+            <option value="gemini-3.7-flash">gemini-3.7-flash</option>
+            <option value="gemini-3.8-flash">gemini-3.8-flash</option>
+          </select>
+        </label>
+        <label class="toggle">
+          <span>Usa AI quando la chiave è presente</span>
+          <input type="checkbox" id="useGemini" checked>
+        </label>
+        <div class="btn-row">
+          <button type="button" class="primary-btn" id="saveKey">Salva chiave</button>
+          <button type="button" class="ghost-btn" id="clearKey">Rimuovi</button>
+        </div>
+        <p class="hint" id="keyStatus">Nessuna chiave salvata</p>
+      </div>
+
+      <div class="card settings-card">
+        <h3>Studio</h3>
+        <label class="field">
+          <span>Livello</span>
+          <select id="level">
+            <option value="A1">A1 — Base</option>
+            <option value="A2">A2 — Elementare</option>
+            <option value="B1">B1 — Intermedio</option>
+            <option value="B2">B2 — Intermedio alto</option>
+          </select>
+        </label>
+        <label class="field">
+          <span>Tema conversazione (opzionale)</span>
+          <input type="text" id="topic" placeholder="es. viaggi, lavoro, cibo">
+        </label>
+        <label class="toggle">
+          <span>Lettura automatica risposte</span>
+          <input type="checkbox" id="autoSpeak" checked>
+        </label>
+        <label class="toggle">
+          <span>Frasi offline per Ripeti</span>
+          <input type="checkbox" id="offlineSentences" checked>
+        </label>
+        <label class="toggle">
+          <span>Preferisci traduzioni Oxford offline</span>
+          <input type="checkbox" id="offlineOxford" checked>
+        </label>
+        <label class="field">
+          <span>Velocità voce <b id="rateVal">0.95</b></span>
+          <input type="range" id="speechRate" min="0.7" max="1.2" step="0.05" value="0.95">
+        </label>
+      </div>
+
+      <div class="card settings-card">
+        <h3>App</h3>
+        <button type="button" class="primary-btn" id="installBtn" style="display:none;width:100%">📲 Installa sul telefono</button>
+        <p class="hint" id="installHint">Su Android: menu browser → «Aggiungi a schermata Home».</p>
+        <button type="button" class="ghost-btn" id="backupNow" style="width:100%;margin-top:8px">💾 Backup rapido</button>
+      </div>
+
+      <div class="card settings-card">
+        <h3>Dati</h3>
+        <p class="hint">Tutto resta su questo dispositivo (localStorage).</p>
+        <div class="btn-row">
+          <button type="button" class="ghost-btn" id="exportData">Esporta JSON</button>
+          <button type="button" class="ghost-btn" id="importData">Importa</button>
+          <button type="button" class="ghost-btn danger" id="wipeData">Azzera</button>
+        </div>
+        <input type="file" id="importFile" accept="application/json" hidden>
+      </div>
+
+      <p class="version">Quaderno Gemini PRIVATO · non pubblicare</p>
+    </section>
+  </main>
+
+  <!-- Bottom nav -->
+  <nav class="bottom-nav" id="bottomNav">
+    <button type="button" data-screen="home" class="active"><span>🏠</span>Home</button>
+    <button type="button" data-screen="talk"><span>💬</span>Dialoghi</button>
+    <button type="button" data-screen="tutor"><span>🎓</span>Tutor</button>
+    <button type="button" data-screen="learn"><span>📚</span>Impara</button>
+    <button type="button" data-screen="settings"><span>⚙️</span>Set</button>
+  </nav>
+</div>
+
+<script src="data/oxford3000.js"></script>
+<script src="data/oxford-it.js"></script>
+<script src="data/sentences.js"></script>
+<script src="data/course-a1.js"></script>
+<script src="js/gemini.js"></script>
+<script src="js/app.js"></script>
+</body>
+</html>

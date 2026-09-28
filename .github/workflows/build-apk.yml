@@ -56,6 +56,12 @@ jobs:
           npx cap add android
           npx cap sync android
 
+      - name: Applica icone e splash personalizzate
+        run: |
+          cp -r resources/android-res/. android/app/src/main/res/
+          echo "Icone applicate:"
+          ls android/app/src/main/res/mipmap-xxxhdpi/
+
       - name: Ensure permissions in AndroidManifest
         run: |
           MANIFEST="android/app/src/main/AndroidManifest.xml"
@@ -74,6 +80,12 @@ jobs:
           fi
           echo "After patch:"
           head -30 "$MANIFEST"
+
+      - name: Usa la chiave di firma fissa (aggiornamenti senza disinstallare)
+        run: |
+          mkdir -p "$HOME/.android"
+          cp resources/signing/quaderno-debug.keystore "$HOME/.android/debug.keystore"
+          keytool -list -keystore "$HOME/.android/debug.keystore" -storepass android | tail -3
 
       - name: Build debug APK
         working-directory: android

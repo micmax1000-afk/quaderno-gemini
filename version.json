@@ -1,5 +1,5 @@
 {
-  "version": "16.33-gemini-capacitor-1",
+  "version": "16.33-gemini-capacitor-2",
   "date": "2026-09-28",
-  "note": "Capacitor + GitHub Actions Build APK"
+  "note": "Microfono nativo (speech-recognition plugin)"
 }

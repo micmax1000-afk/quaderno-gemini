@@ -1,4 +1,4 @@
-const CACHE = 'quaderno-gemini-private-v7';
+const CACHE = 'quaderno-gemini-private-v8';
 const CORE = [
   './',
   './index.html',

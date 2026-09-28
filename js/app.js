@@ -2262,8 +2262,54 @@
     ta.style.height = Math.min(120, ta.scrollHeight) + 'px';
   }
 
-  // ─── Speech recognition helper ───────────────────────────
+  // ─── Speech recognition helper (nativo su Android, Web Speech nel browser) ──
+  function nativeSR() {
+    const C = window.Capacitor;
+    if (C && C.isNativePlatform && C.isNativePlatform()) {
+      return (C.Plugins && C.Plugins.SpeechRecognition) || null;
+    }
+    return null;
+  }
+  function speechAvailable() {
+    return !!nativeSR() || !!(window.SpeechRecognition || window.webkitSpeechRecognition);
+  }
   function startRecognition(lang, onResult, onError) {
+    const P = nativeSR();
+    if (P) {
+      let stopped = false;
+      (async () => {
+        try {
+          const av = await P.available();
+          if (!av.available) {
+            onError && onError('Riconoscimento vocale non disponibile: abilita l\u2019app Google sul telefono');
+            return;
+          }
+          let perm = await P.checkPermissions();
+          if (perm.speechRecognition !== 'granted') perm = await P.requestPermissions();
+          if (perm.speechRecognition !== 'granted') {
+            onError && onError('Permesso microfono negato: abilitalo nelle impostazioni dell\u2019app');
+            return;
+          }
+          const res = await P.start({
+            language: lang || 'en-US',
+            maxResults: 1,
+            popup: false,
+            partialResults: false
+          });
+          const t = res && res.matches && res.matches[0];
+          if (t) onResult(t);
+          else if (!stopped) onError && onError('Non ho sentito bene');
+        } catch (e) {
+          if (!stopped) onError && onError('Non ho sentito bene');
+        }
+      })();
+      return {
+        stop() {
+          stopped = true;
+          try { P.stop(); } catch (_) {}
+        }
+      };
+    }
     const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
     if (!SR) {
       onError && onError('Riconoscimento vocale non disponibile');
@@ -2636,7 +2682,7 @@
         setTalkStatus('');
         return;
       }
-      if (!window.SpeechRecognition && !window.webkitSpeechRecognition) {
+      if (!speechAvailable()) {
         setTalkStatus('Microfono non supportato in questo browser.', true);
         return;
       }

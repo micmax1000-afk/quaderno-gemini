@@ -1,13 +1,22 @@
-const CACHE = 'quaderno-gemini-private-v8';
+const CACHE = 'quaderno-gemini-private-v11';
 const CORE = [
   './',
   './index.html',
+  './css/fonts.css',
   './css/app.css',
+  './js/gemini.js',
   './js/app.js',
   './manifest.webmanifest',
   './icons/icon-192.png',
   './icons/icon-512.png',
   './icons/apple-touch-icon.png',
+  './fonts/dm-sans-latin-400-normal.woff2',
+  './fonts/dm-sans-latin-500-normal.woff2',
+  './fonts/dm-sans-latin-600-normal.woff2',
+  './fonts/dm-sans-latin-700-normal.woff2',
+  './fonts/dm-sans-latin-400-italic.woff2',
+  './fonts/jetbrains-mono-latin-400-normal.woff2',
+  './fonts/jetbrains-mono-latin-500-normal.woff2',
   './data/oxford3000.js',
   './data/oxford-it.js',
   './data/sentences.js',

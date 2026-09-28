@@ -11,8 +11,7 @@
 <link rel="icon" href="icons/icon-192.png">
 <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
 <title>Quaderno d'Inglese — Gemini (privato)</title>
-<link rel="preconnect" href="https://fonts.googleapis.com">
-<link href="https://fonts.googleapis.com/css2?family=DM+Sans:ital,opsz,wght@0,9..40,400;0,9..40,500;0,9..40,600;0,9..40,700;1,9..40,400&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="css/fonts.css">
 <link rel="stylesheet" href="css/app.css">
 </head>
 <body>
@@ -460,6 +459,12 @@
           <span>Velocità voce <b id="rateVal">0.95</b></span>
           <input type="range" id="speechRate" min="0.7" max="1.2" step="0.05" value="0.95">
         </label>
+        <label class="field">
+          <span>Voce inglese</span>
+          <select id="voiceSelect"><option value="">Automatica</option></select>
+        </label>
+        <button type="button" class="ghost-btn" id="voiceTest" style="width:100%">🔊 Prova voce</button>
+        <p class="hint" id="voiceStatus"></p>
       </div>
 
       <div class="card settings-card">
@@ -471,10 +476,10 @@
 
       <div class="card settings-card">
         <h3>Dati</h3>
-        <p class="hint">Tutto resta su questo dispositivo (localStorage).</p>
+        <p class="hint">Tutto resta su questo dispositivo. Il backup include progressi, vocabolario e impostazioni, ma non la API key.</p>
         <div class="btn-row">
-          <button type="button" class="ghost-btn" id="exportData">Esporta JSON</button>
-          <button type="button" class="ghost-btn" id="importData">Importa</button>
+          <button type="button" class="ghost-btn" id="exportData">Esporta backup</button>
+          <button type="button" class="ghost-btn" id="importData">Ripristina</button>
           <button type="button" class="ghost-btn danger" id="wipeData">Azzera</button>
         </div>
         <input type="file" id="importFile" accept="application/json" hidden>

@@ -1,5 +1,5 @@
 {
-  "version": "16.33-gemini-capacitor-2",
+  "version": "16.33-gemini-capacitor-5",
   "date": "2026-09-28",
-  "note": "Microfono nativo (speech-recognition plugin)"
+  "note": "Firma fissa, backup, font offline, prova voce"
 }

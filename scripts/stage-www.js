@@ -35,7 +35,7 @@ for (const f of files) {
   const s = path.join(root, f);
   if (fs.existsSync(s)) fs.copyFileSync(s, path.join(www, f));
 }
-for (const dir of ['css', 'js', 'data', 'icons']) {
+for (const dir of ['css', 'js', 'data', 'icons', 'fonts']) {
   const s = path.join(root, dir);
   if (fs.existsSync(s)) copyDir(s, path.join(www, dir));
 }

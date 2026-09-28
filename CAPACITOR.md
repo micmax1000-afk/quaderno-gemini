@@ -51,3 +51,17 @@ npx cap sync android
 
 ## Non pubblicare
 Non caricare questa build sul Play Store con la tua chiave o senza policy adeguate.
+
+## Firma fissa (aggiornare senza disinstallare)
+La Action usa `resources/signing/quaderno-debug.keystore` (chiave debug fissa, password `android`,
+alias `androiddebugkey`). Così ogni APK nuovo si installa sopra il precedente e i dati restano.
+Tieni il repo **privato**. Se cambi la chiave, dovrai disinstallare l'app una volta.
+
+## Icone e splash
+Sorgenti in `resources/icon-background.svg` e `resources/icon-foreground.svg`.
+Le risorse Android già generate sono in `resources/android-res/` e la Action le copia
+nel progetto dopo `cap add android`.
+
+## Backup
+Impostazioni → Dati → «Esporta backup» apre la condivisione di Android (Drive, WhatsApp, file).
+«Ripristina» rilegge il file. La API key non è inclusa nel backup.

@@ -464,12 +464,37 @@
     else stopStudyClock();
   }
 
-  // ─── Speech ──────────────────────────────────────────────
+  // ─── Speech (TTS nativo Android + fallback Web Speech) ───
+  function nativeTTS() {
+    const C = window.Capacitor;
+    if (C && C.isNativePlatform && C.isNativePlatform()) {
+      return (C.Plugins && C.Plugins.TextToSpeech) || null;
+    }
+    return null;
+  }
+  let ttsToken = 0;
+  function ttsStop() {
+    ttsToken++;
+    const P = nativeTTS();
+    if (P) {
+      try { P.stop(); } catch (_) {}
+    }
+    if ('speechSynthesis' in window) {
+      try { speechSynthesis.cancel(); } catch (_) {}
+    }
+  }
+  function ttsAvailable() {
+    return !!nativeTTS() || 'speechSynthesis' in window;
+  }
+
   let voiceEn = null;
+  let voicePref = ''; // voce inglese scelta dall'utente ('' = automatica)
+  let nativeVoices = []; // elenco voci del motore nativo Android
   function refreshVoices() {
     if (!('speechSynthesis' in window)) return;
     const voices = speechSynthesis.getVoices();
     voiceEn =
+      (voicePref && voices.find((v) => (v.voiceURI || v.name) === voicePref)) ||
       voices.find((v) => /^en/i.test(v.lang) && /google|natural|neural|microsoft/i.test(v.name)) ||
       voices.find((v) => /^en/i.test(v.lang)) ||
       null;
@@ -478,44 +503,142 @@
     refreshVoices();
     speechSynthesis.onvoiceschanged = refreshVoices;
   }
+
+  /** Pronuncia un testo; ritorna una Promise che si risolve a fine lettura. */
+  function utter(text, lang, rate) {
+    const P = nativeTTS();
+    if (P) {
+      const opts = {
+        text: String(text),
+        lang: lang || 'en-US',
+        rate: rate || 1,
+        pitch: 1,
+        volume: 1,
+        category: 'ambient',
+        queueStrategy: 0
+      };
+      if (voicePref && /^en/i.test(opts.lang)) {
+        const idx = nativeVoices.findIndex((v) => (v.voiceURI || v.name) === voicePref);
+        if (idx >= 0) opts.voice = idx;
+      }
+      return P.speak(opts).catch((e) => {
+        console.warn('TTS nativo:', e);
+      });
+    }
+    return new Promise((resolve) => {
+      if (!('speechSynthesis' in window)) return resolve();
+      const u = new SpeechSynthesisUtterance(String(text));
+      u.lang = lang || 'en-US';
+      u.rate = rate || 1;
+      if (voiceEn && /^en/i.test(u.lang)) u.voice = voiceEn;
+      u.onend = () => resolve();
+      u.onerror = () => resolve();
+      speechSynthesis.speak(u);
+    });
+  }
+
   function speak(text, lang = 'en-US') {
-    if (!text || !('speechSynthesis' in window)) return;
-    speechSynthesis.cancel();
-    const u = new SpeechSynthesisUtterance(String(text));
-    u.lang = lang;
-    u.rate = speechRate();
-    if (voiceEn && /^en/i.test(lang)) u.voice = voiceEn;
-    speechSynthesis.speak(u);
+    if (!text || !ttsAvailable()) return;
+    ttsStop();
+    utter(text, lang, speechRate());
   }
 
   /** Pronuncia in sequenza senza cancellare le successive. items: [{text, lang}] */
   function speakSequence(items, onDone) {
-    if (!('speechSynthesis' in window)) {
+    if (!ttsAvailable()) {
       if (onDone) setTimeout(onDone, 400);
       return;
     }
-    speechSynthesis.cancel();
+    ttsStop();
     const list = (items || []).filter((x) => x && x.text && String(x.text).trim());
     if (!list.length) {
       if (onDone) onDone();
       return;
     }
-    let i = 0;
-    const play = () => {
-      if (i >= list.length) {
-        if (onDone) onDone();
-        return;
+    const token = ttsToken;
+    (async () => {
+      for (const item of list) {
+        if (token !== ttsToken) return;
+        const lang = item.lang || 'en-US';
+        const rate = speechRate() * (/^it/i.test(lang) ? 0.95 : 1);
+        await utter(String(item.text).trim(), lang, rate);
+        if (token !== ttsToken) return;
+        await sleep(item.pauseAfter || 350);
       }
-      const item = list[i++];
-      const u = new SpeechSynthesisUtterance(String(item.text).trim());
-      u.lang = item.lang || 'en-US';
-      u.rate = speechRate() * (item.lang && /^it/i.test(item.lang) ? 0.95 : 1);
-      if (voiceEn && /^en/i.test(u.lang)) u.voice = voiceEn;
-      u.onend = () => setTimeout(play, item.pauseAfter || 350);
-      u.onerror = () => setTimeout(play, 200);
-      speechSynthesis.speak(u);
+      if (token === ttsToken && onDone) onDone();
+    })();
+  }
+
+  async function loadVoiceList() {
+    const sel = $('#voiceSelect');
+    if (!sel) return;
+    let list = [];
+    try {
+      const P = nativeTTS();
+      if (P) {
+        const r = await P.getSupportedVoices();
+        nativeVoices = (r && r.voices) || [];
+        list = nativeVoices.filter((v) => /^en/i.test(v.lang));
+      } else if ('speechSynthesis' in window) {
+        list = speechSynthesis.getVoices().filter((v) => /^en/i.test(v.lang));
+      }
+    } catch (e) {
+      console.warn('Elenco voci:', e);
+    }
+    sel.innerHTML = '';
+    const auto = document.createElement('option');
+    auto.value = '';
+    auto.textContent = 'Automatica';
+    sel.appendChild(auto);
+    list.forEach((v) => {
+      const o = document.createElement('option');
+      o.value = v.voiceURI || v.name;
+      o.textContent = v.name + ' (' + v.lang + ')';
+      sel.appendChild(o);
+    });
+    sel.value = voicePref;
+    if (sel.value !== voicePref) sel.value = '';
+  }
+
+  async function testVoice() {
+    const st = $('#voiceStatus');
+    const say = (t, err) => {
+      if (!st) return;
+      st.textContent = t;
+      st.style.color = err ? 'var(--danger)' : '';
     };
-    play();
+    if (!ttsAvailable()) {
+      say('Questo dispositivo non ha la sintesi vocale.', true);
+      return;
+    }
+    const P = nativeTTS();
+    if (P) {
+      try {
+        const l = await P.getSupportedLanguages();
+        const langs = (l && l.languages) || [];
+        if (!langs.length) {
+          say('Nessun motore vocale attivo. Su Android: Impostazioni \u2192 Sintesi vocale, e scegli \u00abServizi vocali di Google\u00bb.', true);
+          return;
+        }
+        const missing = [];
+        if (!langs.some((x) => /^en/i.test(x))) missing.push('inglese');
+        if (!langs.some((x) => /^it/i.test(x))) missing.push('italiano');
+        if (missing.length) {
+          say('Manca la lingua: ' + missing.join(' e ') + '. Scaricala dalle impostazioni di Sintesi vocale.', true);
+        } else {
+          say('Motore vocale ok. Ascolta\u2026');
+        }
+      } catch (e) {
+        say('Non riesco a interrogare il motore vocale.', true);
+      }
+      loadVoiceList();
+    } else {
+      say('Ascolta\u2026');
+    }
+    speakSequence([
+      { text: 'Hello! This is your English voice.', lang: 'en-US', pauseAfter: 400 },
+      { text: 'Ciao! Questa \u00e8 la voce italiana.', lang: 'it-IT' }
+    ]);
   }
 
   function speakOxfordPair(enWord, itText, onDone) {
@@ -2236,6 +2359,7 @@
       $('#offlineSentences').checked = s.offlineSentences;
     if (typeof s.offlineOxford === 'boolean' && $('#offlineOxford'))
       $('#offlineOxford').checked = s.offlineOxford;
+    voicePref = typeof s.voicePref === 'string' ? s.voicePref : '';
     if (s.speechRate) {
       $('#speechRate').value = s.speechRate;
       $('#rateVal').textContent = s.speechRate;
@@ -2251,6 +2375,7 @@
       useGemini: $('#useGemini')?.checked !== false,
       autoSpeak: autoSpeak(),
       speechRate: speechRate(),
+      voicePref: voicePref,
       offlineSentences: $('#offlineSentences')?.checked !== false,
       offlineOxford: $('#offlineOxford')?.checked !== false
     });
@@ -2327,6 +2452,78 @@
       onError && onError(e.message);
     }
     return r;
+  }
+
+
+  // ─── Backup / ripristino ─────────────────────────────────
+  const BACKUP_SKIP = ['quaderno_v16_gemini_key', 'quaderno_v16_oxford_cache'];
+
+  function buildBackup() {
+    const data = {};
+    try {
+      for (let i = 0; i < localStorage.length; i++) {
+        const k = localStorage.key(i);
+        if (k && k.startsWith('quaderno_') && !BACKUP_SKIP.includes(k)) {
+          data[k] = localStorage.getItem(k);
+        }
+      }
+    } catch (_) {}
+    return { app: 'quaderno-inglese', format: 2, exportedAt: new Date().toISOString(), data };
+  }
+
+  async function exportBackup() {
+    const json = JSON.stringify(buildBackup(), null, 2);
+    const name = 'quaderno-backup-' + new Date().toISOString().slice(0, 10) + '.json';
+    const C = window.Capacitor;
+    const FS = C && C.Plugins && C.Plugins.Filesystem;
+    const SH = C && C.Plugins && C.Plugins.Share;
+    if (C && C.isNativePlatform && C.isNativePlatform() && FS && SH) {
+      try {
+        const r = await FS.writeFile({ path: name, data: json, directory: 'CACHE', encoding: 'utf8' });
+        await SH.share({
+          title: 'Backup Quaderno',
+          dialogTitle: 'Salva o invia il backup',
+          files: [r.uri]
+        });
+      } catch (e) {
+        const m = String((e && e.message) || e || '');
+        if (!/cancel/i.test(m)) alert('Non sono riuscito a creare il backup: ' + m);
+      }
+      return;
+    }
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(new Blob([json], { type: 'application/json' }));
+    a.download = name;
+    a.click();
+  }
+
+  async function importBackupFile(file) {
+    let data;
+    try {
+      data = JSON.parse(await file.text());
+    } catch (_) {
+      alert('File non valido.');
+      return;
+    }
+    let n = 0;
+    if (data && data.data && typeof data.data === 'object') {
+      if (!confirm('Il ripristino sostituisce i dati attuali con quelli del backup. Continuare?')) return;
+      for (const [k, v] of Object.entries(data.data)) {
+        if (!k.startsWith('quaderno_') || BACKUP_SKIP.includes(k) || typeof v !== 'string') continue;
+        try { localStorage.setItem(k, v); n++; } catch (_) {}
+      }
+    } else if (data && (data.vocab || data.settings || data.course)) {
+      // formato dei backup vecchi
+      if (Array.isArray(data.vocab)) { saveJSON(STORAGE.vocab, data.vocab); n++; }
+      if (data.settings) { saveJSON(STORAGE.settings, data.settings); n++; }
+      if (data.course) { saveJSON('quaderno_v16_course', data.course); n++; }
+    }
+    if (!n) {
+      alert('Il file non contiene dati dell\u2019app.');
+      return;
+    }
+    alert('Ripristino completato. L\u2019app si riavvia per caricare i dati.');
+    location.reload();
   }
 
 
@@ -2844,7 +3041,7 @@
     const goNextOxford = () => {
       clearOxfordAuto();
       try {
-        if ('speechSynthesis' in window) speechSynthesis.cancel();
+        ttsStop();
       } catch (_) {}
       oxfordIdx = (oxfordIdx + 1) % Math.max(1, oxfordFiltered.length);
       showOxfordCard();
@@ -2986,36 +3183,27 @@
       });
     });
 
-    $('#exportData').addEventListener('click', () => {
-      const blob = new Blob(
-        [JSON.stringify({ vocab, settings: loadJSON(STORAGE.settings, {}), version: 16 }, null, 2)],
-        { type: 'application/json' }
-      );
-      const a = document.createElement('a');
-      a.href = URL.createObjectURL(blob);
-      a.download = 'quaderno-inglese-backup.json';
-      a.click();
+    $('#voiceSelect')?.addEventListener('change', (e) => {
+      voicePref = e.target.value || '';
+      refreshVoices();
+      saveSettings();
     });
+    $('#voiceTest')?.addEventListener('click', testVoice);
+    loadVoiceList();
+    if ('speechSynthesis' in window) {
+      const prev = speechSynthesis.onvoiceschanged;
+      speechSynthesis.onvoiceschanged = () => {
+        if (prev) prev();
+        loadVoiceList();
+      };
+    }
+
+    $('#exportData').addEventListener('click', exportBackup);
     $('#importData').addEventListener('click', () => $('#importFile').click());
     $('#importFile').addEventListener('change', async (e) => {
-      const f = e.target.files?.[0];
-      if (!f) return;
-      try {
-        const data = JSON.parse(await f.text());
-        if (Array.isArray(data.vocab)) {
-          vocab = data.vocab;
-          saveVocab();
-        }
-        if (data.settings) {
-          saveJSON(STORAGE.settings, data.settings);
-          loadSettings();
-        }
-        alert('Import completato.');
-        renderVocabList();
-        nextReview();
-      } catch {
-        alert('File non valido.');
-      }
+      const f = e.target.files && e.target.files[0];
+      e.target.value = '';
+      if (f) await importBackupFile(f);
     });
     $('#wipeData').addEventListener('click', () => {
       if (!confirm('Cancellare vocabolario e impostazioni?')) return;
@@ -3156,29 +3344,7 @@
     });
 
     // Backup rapido
-    $('#backupNow')?.addEventListener('click', () => {
-      const blob = new Blob(
-        [
-          JSON.stringify(
-            {
-              vocab,
-              settings: loadJSON(STORAGE.settings, {}),
-              course: loadCourseProgress(),
-              oxfordCache: oxfordCache(),
-              version: 16.3,
-              exportedAt: new Date().toISOString()
-            },
-            null,
-            2
-          )
-        ],
-        { type: 'application/json' }
-      );
-      const a = document.createElement('a');
-      a.href = URL.createObjectURL(blob);
-      a.download = 'quaderno-backup-' + new Date().toISOString().slice(0, 10) + '.json';
-      a.click();
-    });
+    $('#backupNow')?.addEventListener('click', exportBackup);
 
     // SW
     if ('serviceWorker' in navigator) {

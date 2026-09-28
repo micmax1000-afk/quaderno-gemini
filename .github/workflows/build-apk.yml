@@ -59,21 +59,15 @@ jobs:
       - name: Ensure permissions in AndroidManifest
         run: |
           MANIFEST="android/app/src/main/AndroidManifest.xml"
-          echo "Before patch:"
-          head -25 "$MANIFEST"
-          # Aggiungi RECORD_AUDIO se manca (INTERNET di solito già presente)
           if ! grep -q 'android.permission.RECORD_AUDIO' "$MANIFEST"; then
             sed -i 's|</manifest>|    <uses-permission android:name="android.permission.RECORD_AUDIO" />\n</manifest>|' "$MANIFEST"
           fi
           if ! grep -q 'android.permission.INTERNET' "$MANIFEST"; then
             sed -i 's|</manifest>|    <uses-permission android:name="android.permission.INTERNET" />\n</manifest>|' "$MANIFEST"
           fi
-          # MODIFY_AUDIO_SETTINGS utile per WebView speech su alcuni device
           if ! grep -q 'MODIFY_AUDIO_SETTINGS' "$MANIFEST"; then
             sed -i 's|</manifest>|    <uses-permission android:name="android.permission.MODIFY_AUDIO_SETTINGS" />\n</manifest>|' "$MANIFEST"
           fi
-          echo "After patch:"
-          head -30 "$MANIFEST"
 
       - name: Build debug APK
         working-directory: android
@@ -85,7 +79,4 @@ jobs:
           name: quaderno-gemini-debug-apk
           path: android/app/build/outputs/apk/debug/*.apk
           if-no-files-found: error
-          retention-days: 30
-
-      - name: List APK
-        run: ls -lh android/app/build/outputs/apk/debug/ || true
+          retention-days: 300

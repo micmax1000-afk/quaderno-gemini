@@ -1,0 +1,10 @@
+node_modules/
+android/
+.idea/
+*.log
+.DS_Store
+local.properties
+*.jks
+*.keystore
+dist/
+www/

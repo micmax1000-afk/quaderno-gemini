@@ -48,6 +48,11 @@
           <strong>Corso A1–A2</strong>
           <small id="homeCourseSub">94 lezioni · offline</small>
         </button>
+        <button type="button" class="action-card" id="homeReviewCard">
+          <span class="ac-icon">🔁</span>
+          <strong>Ripasso errori</strong>
+          <small id="homeReviewSub">Dai quiz sbagliati</small>
+        </button>
         <button type="button" class="action-card" data-go="talk">
           <span class="ac-icon">💬</span>
           <strong>Dialoghi</strong>
@@ -129,11 +134,14 @@
         </div>
         <button type="button" class="mic-big" id="rtMic" title="Parla">🎙️</button>
         <p class="hint" id="rtHint">Ascolta, poi ripeti ad alta voce</p>
+        <button type="button" class="ghost-btn" id="rtGemBtn" style="width:100%;margin-top:8px">🤖 Valuta la pronuncia con Gemini</button>
+        <div id="rtGemOut" class="gem-out"></div>
       </div>
       <div class="card result-card" id="rtResult" hidden>
         <div class="result-row"><span class="k">Hai detto</span><div id="rtSaid"></div></div>
         <div class="result-row"><span class="k">Traduzione</span><div id="rtTrans" class="teal"></div></div>
         <div class="result-row"><span class="k">Valutazione</span><div id="rtVerdict"></div></div>
+        <div class="result-row"><span class="k">Parole</span><div id="rtWordFb" class="wordfb"></div></div>
       </div>
       <div class="status-line" id="rtStatus"></div>
       <div class="diff-control">
@@ -257,8 +265,26 @@
           <p class="hint" id="courseHeroHint">Ogni lezione: Impara → Ascolta → Controlla → Completa</p>
           <button type="button" class="primary-btn" id="courseContinue" style="width:100%;margin-top:10px">Inizia</button>
         </div>
+        <div class="card soft" id="reviewCard">
+          <strong>🔁 Ripasso errori</strong>
+          <p class="hint" id="reviewInfo"></p>
+          <button type="button" class="primary-btn" id="reviewStart" style="width:100%;margin-top:8px" disabled>Niente da ripassare oggi</button>
+        </div>
         <div class="course-units" id="courseUnits"></div>
         <div id="courseList" class="course-list"></div>
+      </div>
+
+      <!-- Ripasso errori -->
+      <div id="courseReview" class="course-lesson" hidden>
+        <div class="lesson-top">
+          <div>
+            <span class="label">RIPASSO</span>
+            <h2>Ripasso errori</h2>
+            <p class="hint" id="reviewDesc"></p>
+          </div>
+          <button type="button" class="ghost-btn" id="reviewClose">Chiudi</button>
+        </div>
+        <div id="reviewQuiz" class="course-panel"></div>
       </div>
 
       <!-- Vista lezione a schermo intero (sotto header app) -->
@@ -283,6 +309,12 @@
         </div>
 
         <div id="courseStep1" class="lesson-panel">
+          <div id="courseGrammar" class="card soft grammar-card" hidden>
+            <strong>📘 La regola</strong>
+            <p id="courseGrammarRule" class="grammar-rule"></p>
+            <div id="courseGrammarEx" class="phrase-cards"></div>
+            <p id="courseGrammarErr" class="grammar-err"></p>
+          </div>
           <h4 class="lesson-h">Parole chiave</h4>
           <p class="hint">Tocca una parola per ascoltarla (EN + IT).</p>
           <div id="courseWordChips" class="word-chips"></div>
@@ -299,10 +331,27 @@
             <p class="trans" id="coursePracticeIt"></p>
             <div class="btn-row" style="margin-top:10px">
               <button type="button" class="ghost-btn" id="coursePracticeListen">🔊 Ascolta</button>
+              <button type="button" class="ghost-btn" id="coursePracticeSlow">🐢 Lenta</button>
               <button type="button" class="primary-btn" id="coursePracticeSpeak">🎤 Parla</button>
+              <button type="button" class="ghost-btn" id="coursePracticeGem">🤖 Gemini</button>
             </div>
-            <p class="hint" id="coursePracticeResult"></p>
+            <div class="hint" id="coursePracticeResult"></div>
+            <div id="coursePracticeGemOut" class="gem-out"></div>
             <button type="button" class="ghost-btn" id="coursePracticeNext" style="width:100%;margin-top:8px">Altra frase</button>
+          </div>
+          <div class="card soft" id="dictationCard" style="margin-top:12px">
+            <strong>✍️ Dettato</strong>
+            <p class="hint">Ascolta la frase e scrivila. Puoi riascoltarla anche lentamente.</p>
+            <div class="btn-row" style="margin-top:8px">
+              <button type="button" class="ghost-btn" id="dictListen">🔊 Ascolta</button>
+              <button type="button" class="ghost-btn" id="dictSlow">🐢 Lenta</button>
+            </div>
+            <input type="text" id="dictInput" class="dict-input" autocomplete="off" autocapitalize="none" spellcheck="false" placeholder="Scrivi quello che senti…">
+            <div class="btn-row" style="margin-top:8px">
+              <button type="button" class="primary-btn" id="dictCheck">Controlla</button>
+              <button type="button" class="ghost-btn" id="dictNext">Altra frase</button>
+            </div>
+            <div id="dictResult" class="wordfb"></div>
           </div>
           <button type="button" class="primary-btn" id="courseToStep3" style="width:100%;margin-top:12px">Continua: Controlla →</button>
         </div>
@@ -502,7 +551,12 @@
 <script src="data/oxford3000.js"></script>
 <script src="data/oxford-it.js"></script>
 <script src="data/sentences.js"></script>
+<script src="data/sentences-it.js"></script>
 <script src="data/course-a1.js"></script>
+<script src="data/course-plus-a1.js"></script>
+<script src="data/course-plus-a2.js"></script>
+<script src="data/course-plus-b1.js"></script>
+<script src="data/course-plus-b2.js"></script>
 <script src="js/gemini.js"></script>
 <script src="js/app.js"></script>
 </body>

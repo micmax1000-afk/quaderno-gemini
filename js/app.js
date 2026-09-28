@@ -537,10 +537,10 @@
     });
   }
 
-  function speak(text, lang = 'en-US') {
+  function speak(text, lang = 'en-US', rateMul = 1) {
     if (!text || !ttsAvailable()) return;
     ttsStop();
-    utter(text, lang, speechRate());
+    utter(text, lang, speechRate() * rateMul);
   }
 
   /** Pronuncia in sequenza senza cancellare le successive. items: [{text, lang}] */
@@ -732,6 +732,7 @@
 
   // ─── Home ────────────────────────────────────────────────
   function updateHome() {
+    try { updateReviewUI(); } catch (_) {}
     flushStudyTime(false);
     const st = loadStats();
     $('#statWords').textContent = vocab.length;
@@ -1293,6 +1294,16 @@
     for (const [k, v] of Object.entries(cache)) {
       if (String(k).replace(/[.?!]+$/, '').trim().toLowerCase() === norm) return v;
     }
+    const bankIt = window.SENTENCE_IT || {};
+    if (bankIt[text]) return bankIt[text];
+    if (!bankIt.__norm) {
+      const m = {};
+      Object.keys(bankIt).forEach((k) => {
+        m[String(k).replace(/[.?!]+$/, '').trim().toLowerCase()] = bankIt[k];
+      });
+      Object.defineProperty(bankIt, '__norm', { value: m, enumerable: false });
+    }
+    if (bankIt.__norm[norm]) return bankIt.__norm[norm];
     const dlg = window.DIALOGUE_IT || {};
     if (dlg[text]) return dlg[text];
     for (const [k, v] of Object.entries(dlg)) {
@@ -1372,6 +1383,7 @@
   function showListenItem(item, packTitle) {
     currentListenItem = item;
     currentRtSentence = item.en;
+    if ($('#rtGemOut')) $('#rtGemOut').innerHTML = '';
     $('#rtSentence').textContent = item.en;
     showRtItalian(item.en, item.it);
     if ($('#rtPackLabel')) $('#rtPackLabel').textContent = packTitle || 'Frase';
@@ -1544,9 +1556,9 @@
   function offlineEvaluate(target, spoken) {
     const a = normalizeSpeech(target).split(' ').filter(Boolean);
     const b = normalizeSpeech(spoken).split(' ').filter(Boolean);
-    if (!a.length) return { ok: false, feedback: 'Nessuna frase target.' };
+    if (!a.length) return { ok: false, score: 0, feedback: 'Nessuna frase target.' };
     if (normalizeSpeech(target) === normalizeSpeech(spoken)) {
-      return { ok: true, translation: '(offline)', feedback: 'Perfetto — corrispondenza esatta.' };
+      return { ok: true, score: 1, translation: '(offline)', feedback: 'Perfetto — corrispondenza esatta.' };
     }
     let hits = 0;
     const used = new Set();
@@ -1582,6 +1594,7 @@
     const pct = Math.round(score * 100);
     return {
       ok,
+      score,
       translation: '(valutazione offline ~' + pct + '%)',
       feedback: ok
         ? 'Buona ripetizione offline (' + pct + '%).'
@@ -1589,43 +1602,211 @@
     };
   }
 
+  /** Confronto parola per parola: quali parole del target sono state dette/scritte. */
+  function wordFeedback(target, spoken) {
+    const tw = String(target || '').trim().split(/\s+/).filter(Boolean);
+    const tn = tw.map((w) => normalizeSpeech(w));
+    const sn = normalizeSpeech(spoken).split(' ').filter(Boolean);
+    const eq = (x, y) => x === y || softMatch(x, y);
+    const n = tn.length;
+    const m = sn.length;
+    const dp = Array.from({ length: n + 1 }, () => new Array(m + 1).fill(0));
+    for (let i = n - 1; i >= 0; i--) {
+      for (let j = m - 1; j >= 0; j--) {
+        dp[i][j] = tn[i] && eq(tn[i], sn[j]) ? dp[i + 1][j + 1] + 1 : Math.max(dp[i + 1][j], dp[i][j + 1]);
+      }
+    }
+    const ok = new Array(n).fill(false);
+    const usedS = new Array(m).fill(false);
+    let i = 0;
+    let j = 0;
+    while (i < n && j < m) {
+      if (!tn[i]) { ok[i] = true; i++; continue; }
+      if (eq(tn[i], sn[j])) { ok[i] = true; usedS[j] = true; i++; j++; }
+      else if (dp[i + 1][j] >= dp[i][j + 1]) i++;
+      else j++;
+    }
+    for (let k = i; k < n; k++) if (!tn[k]) ok[k] = true;
+    const extras = sn.filter((_, k) => !usedS[k]);
+    const html =
+      tw.map((w, k) => '<span class="' + (ok[k] ? 'w-ok' : 'w-miss') + '">' + escapeHtml(w) + '</span>').join(' ') +
+      (extras.length ? '<div class="w-extra">In più: ' + escapeHtml(extras.join(' ')) + '</div>' : '');
+    return {
+      html,
+      allOk: ok.every(Boolean) && !extras.length,
+      score: n ? ok.filter(Boolean).length / n : 0,
+      missing: tw.filter((_, k) => !ok[k])
+    };
+  }
+
+  // ─── Pronuncia con Gemini (solo su richiesta) ───
+  function encodeWav16k(chunks, srcRate) {
+    let len = 0;
+    chunks.forEach((c) => (len += c.length));
+    const all = new Float32Array(len);
+    let o = 0;
+    chunks.forEach((c) => { all.set(c, o); o += c.length; });
+    const target = 16000;
+    const ratio = srcRate / target;
+    const outLen = Math.max(1, Math.floor(all.length / ratio));
+    const pcm = new Int16Array(outLen);
+    let sumSq = 0;
+    for (let i = 0; i < outLen; i++) {
+      const a = Math.floor(i * ratio);
+      const b = Math.min(all.length, Math.floor((i + 1) * ratio));
+      let acc = 0;
+      for (let j = a; j < b; j++) acc += all[j];
+      const v = Math.max(-1, Math.min(1, b > a ? acc / (b - a) : 0));
+      sumSq += v * v;
+      pcm[i] = v < 0 ? v * 0x8000 : v * 0x7fff;
+    }
+    const buf = new ArrayBuffer(44 + pcm.length * 2);
+    const dv = new DataView(buf);
+    const wr = (off, str) => { for (let i = 0; i < str.length; i++) dv.setUint8(off + i, str.charCodeAt(i)); };
+    wr(0, 'RIFF'); dv.setUint32(4, 36 + pcm.length * 2, true); wr(8, 'WAVE'); wr(12, 'fmt ');
+    dv.setUint32(16, 16, true); dv.setUint16(20, 1, true); dv.setUint16(22, 1, true);
+    dv.setUint32(24, target, true); dv.setUint32(28, target * 2, true); dv.setUint16(32, 2, true); dv.setUint16(34, 16, true);
+    wr(36, 'data'); dv.setUint32(40, pcm.length * 2, true);
+    new Int16Array(buf, 44).set(pcm);
+    const bytes = new Uint8Array(buf);
+    let bin = '';
+    for (let i = 0; i < bytes.length; i += 0x8000) bin += String.fromCharCode.apply(null, bytes.subarray(i, i + 0x8000));
+    return { mime: 'audio/wav', data: btoa(bin), seconds: pcm.length / target, rms: Math.sqrt(sumSq / outLen) };
+  }
+
+  async function startWavRecorder(maxMs, onAutoStop) {
+    if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+      throw new Error('Registrazione audio non disponibile su questo dispositivo.');
+    }
+    const stream = await navigator.mediaDevices.getUserMedia({
+      audio: { channelCount: 1, echoCancellation: true, noiseSuppression: true }
+    });
+    const AC = window.AudioContext || window.webkitAudioContext;
+    const ctx = new AC();
+    try { if (ctx.state === 'suspended') await ctx.resume(); } catch (_) {}
+    const srcNode = ctx.createMediaStreamSource(stream);
+    const proc = ctx.createScriptProcessor(4096, 1, 1);
+    const chunks = [];
+    proc.onaudioprocess = (e) => chunks.push(new Float32Array(e.inputBuffer.getChannelData(0)));
+    srcNode.connect(proc);
+    proc.connect(ctx.destination);
+    let stopped = false;
+    const timer = setTimeout(() => { if (!stopped && onAutoStop) onAutoStop(); }, maxMs);
+    return {
+      stop: async () => {
+        if (stopped) return null;
+        stopped = true;
+        clearTimeout(timer);
+        try { proc.disconnect(); srcNode.disconnect(); } catch (_) {}
+        stream.getTracks().forEach((t) => t.stop());
+        const rate = ctx.sampleRate;
+        try { await ctx.close(); } catch (_) {}
+        return encodeWav16k(chunks, rate);
+      }
+    };
+  }
+
+  function gemPronPrompt() {
+    return (
+      'Sei un insegnante di pronuncia inglese per studenti italiani adulti. ' +
+      "Ascolta l'audio: lo studente sta leggendo ad alta voce la frase target. " +
+      'Valuta la PRONUNCIA (suoni, accento di parola, chiarezza), non solo se le parole sono quelle giuste. ' +
+      'Sii onesto e incoraggiante: se una parola è pronunciata male, dillo e spiega come correggerla. ' +
+      'Rispondi SOLO con JSON valido: {"heard":"trascrizione fedele di ciò che senti",' +
+      '"score":numero da 0 a 100,' +
+      '"words":[{"w":"parola del target, nello stesso ordine","ok":true o false,"note":"se ok è false: cosa cambiare, in italiano, max 12 parole"}],' +
+      '"tip":"un consiglio pratico in italiano, max 2 frasi"}. ' +
+      "Se l'audio è vuoto o incomprensibile: score 0 e spiegalo nel tip."
+    );
+  }
+
+  function renderGemPron(out, target, data) {
+    const score = Math.max(0, Math.min(100, parseInt(data && data.score, 10) || 0));
+    const tw = String(target).trim().split(/\s+/);
+    const ws = Array.isArray(data && data.words) ? data.words : [];
+    let html = '<div class="gem-score' + (score >= 75 ? ' good' : score >= 50 ? ' mid' : ' low') + '">🤖 Pronuncia: ' + score + '/100</div>';
+    if (ws.length && ws.length === tw.length) {
+      html += '<div class="wordfb">' +
+        ws.map((w, i) => '<span class="' + (w && w.ok !== false ? 'w-ok' : 'w-miss') + '">' + escapeHtml(tw[i]) + '</span>').join(' ') + '</div>';
+      const notes = ws.map((w, i) => (w && w.ok === false && w.note ? '<li><b>' + escapeHtml(tw[i]) + '</b> — ' + escapeHtml(w.note) + '</li>' : '')).join('');
+      if (notes) html += '<ul class="gem-notes">' + notes + '</ul>';
+    } else if (data && data.heard) {
+      html += '<div class="wordfb">' + wordFeedback(target, data.heard).html + '</div>';
+    }
+    if (data && data.heard) html += '<div class="gem-heard">Ho sentito: «' + escapeHtml(data.heard) + '»</div>';
+    if (data && data.tip) html += '<div class="gem-tip">💡 ' + escapeHtml(data.tip) + '</div>';
+    out.innerHTML = html;
+  }
+
+  let gemRec = null; // { rec, btn, label }
+  async function gemPronounce(btn, out, target) {
+    const g = window.QuadernoGemini;
+    if (!target || target === '—' || /^Scegli un tema/.test(target)) {
+      out.innerHTML = '<div class="hint">Scegli prima una frase.</div>';
+      return;
+    }
+    if (!g || !g.hasKey()) {
+      out.innerHTML = '<div class="hint">Serve la API Key Gemini in Impostazioni.</div>';
+      return;
+    }
+    if (gemRec && gemRec.btn === btn) {
+      // secondo tocco: ferma e invia
+      const cur = gemRec;
+      gemRec = null;
+      btn.classList.remove('recording');
+      btn.disabled = true;
+      let audio = null;
+      try { audio = await cur.rec.stop(); } catch (_) {}
+      btn.textContent = cur.label;
+      if (!audio || audio.seconds < 0.4 || audio.rms < 0.004) {
+        btn.disabled = false;
+        out.innerHTML = '<div class="hint">Non ho sentito nulla: avvicinati al microfono e riprova. (Nessuna chiamata a Gemini.)</div>';
+        return;
+      }
+      out.innerHTML = '<div class="hint">🤖 Gemini ascolta…</div>';
+      try {
+        const data = await g.callGeminiAudio(gemPronPrompt(), 'Frase target: "' + target + '"', audio);
+        renderGemPron(out, target, data);
+        touchStudy(0, 'rt');
+      } catch (e) {
+        out.innerHTML = '<div class="hint">⚠️ ' + escapeHtml(g.friendlyError(e.message)) + '</div>';
+      }
+      btn.disabled = false;
+      return;
+    }
+    if (gemRec) return; // un'altra registrazione è in corso
+    ttsStop();
+    try {
+      const label = btn.textContent;
+      const rec = await startWavRecorder(12000, () => btn.click());
+      gemRec = { rec, btn, label };
+      btn.textContent = '⏹ Stop e valuta';
+      btn.classList.add('recording');
+      out.innerHTML = '<div class="hint">Sto registrando… leggi la frase e tocca Stop (massimo 12 secondi).</div>';
+    } catch (e) {
+      const denied = e && /denied|NotAllowed|Permission/i.test(String(e.name || '') + String(e.message || ''));
+      out.innerHTML =
+        '<div class="hint">' +
+        escapeHtml(denied ? 'Permesso microfono negato: consentilo dalle impostazioni del telefono.' : (e && e.message) || 'Registrazione non riuscita.') +
+        '</div>';
+    }
+  }
+
   async function evaluateRt(spoken) {
     setRtStatus('Valuto…', false, true);
     const r = offlineEvaluate(currentRtSentence, spoken);
     $('#rtSaid').textContent = spoken;
-    $('#rtTrans').textContent = r.translation || lookupSentenceIt(currentRtSentence) || '';
+    $('#rtTrans').textContent = lookupSentenceIt(currentRtSentence) || '—';
     $('#rtVerdict').textContent = r.ok
       ? '✓ ' + r.feedback
       : '△ ' + r.feedback;
     $('#rtVerdict').style.color = r.ok ? 'var(--ok)' : 'var(--warn)';
+    if ($('#rtWordFb')) $('#rtWordFb').innerHTML = wordFeedback(currentRtSentence, spoken).html;
     $('#rtResult').hidden = false;
     setRtStatus('⚡ Valutazione offline');
     if (r.ok) correctStreak++;
     touchStudy(0, 'rt');
     updateHome();
-
-    if (!useGeminiAi()) return;
-    const g = window.QuadernoGemini;
-    setRtStatus('🤖 Valutazione Gemini…');
-    try {
-      const system =
-        'Valuti la pronuncia/ripetizione di uno studente italiano. ' +
-        'Rispondi SOLO JSON: {"ok":true|false,"score":0-100,"feedback":"in italiano breve","tip":"consiglio breve"}.';
-      const userMsg =
-        'Frase target: ' + currentRtSentence + '\n' +
-        'Studente ha detto: ' + spoken;
-      const data = await g.callGemini(system, userMsg, []);
-      const fb = data.feedback || data.tip || '';
-      const score = data.score != null ? ' · ' + data.score + '/100' : '';
-      if (fb) {
-        $('#rtVerdict').textContent =
-          (data.ok ? '✓ ' : '△ ') + fb + score;
-        $('#rtVerdict').style.color = data.ok ? 'var(--ok)' : 'var(--warn)';
-      }
-      setRtStatus('🤖 Gemini');
-    } catch (e) {
-      setRtStatus('⚡ Offline (Gemini: ' + g.friendlyError(e.message) + ')');
-    }
   }
 
   // ─── Review ──────────────────────────────────────────────
@@ -2398,7 +2579,20 @@
   function speechAvailable() {
     return !!nativeSR() || !!(window.SpeechRecognition || window.webkitSpeechRecognition);
   }
+  let recTarget = ''; // frase attesa: serve a scegliere la migliore tra le alternative
+  function bestAlternative(target, list) {
+    if (!target || !list || list.length < 2) return list && list[0];
+    let best = list[0];
+    let bestScore = -1;
+    list.forEach((cand) => {
+      const sc = offlineEvaluate(target, cand).score || 0;
+      if (sc > bestScore) { bestScore = sc; best = cand; }
+    });
+    return best;
+  }
   function startRecognition(lang, onResult, onError) {
+    const target = recTarget;
+    recTarget = '';
     const P = nativeSR();
     if (P) {
       let stopped = false;
@@ -2417,11 +2611,11 @@
           }
           const res = await P.start({
             language: lang || 'en-US',
-            maxResults: 1,
+            maxResults: target ? 5 : 1,
             popup: false,
             partialResults: false
           });
-          const t = res && res.matches && res.matches[0];
+          const t = bestAlternative(target, (res && res.matches) || []);
           if (t) onResult(t);
           else if (!stopped) onError && onError('Non ho sentito bene');
         } catch (e) {
@@ -2443,8 +2637,12 @@
     const r = new SR();
     r.lang = lang || 'en-US';
     r.interimResults = false;
-    r.maxAlternatives = 1;
-    r.onresult = (e) => onResult(e.results[0][0].transcript);
+    r.maxAlternatives = target ? 5 : 1;
+    r.onresult = (e) => {
+      const alts = [];
+      for (let k = 0; k < e.results[0].length; k++) alts.push(e.results[0][k].transcript);
+      onResult(bestAlternative(target, alts));
+    };
     r.onerror = () => onError && onError('Non ho sentito bene');
     try {
       r.start();
@@ -2526,6 +2724,276 @@
     location.reload();
   }
 
+
+  // ─── Contenuti extra del corso (regole, parole e frasi aggiuntive) ───
+  function applyCoursePlus() {
+    const data = window.COURSE_A1;
+    const plus = window.COURSE_PLUS;
+    if (!data || !plus || data._plusApplied) return;
+    data._plusApplied = true;
+    data.lessons.forEach((l) => {
+      const x = plus[l.id];
+      if (!x) return;
+      if (x.replace) {
+        const r = x.replace;
+        if (r.title) l.title = r.title;
+        if (r.words) l.words = r.words.map((w) => ({ en: w.en, it: w.it }));
+        if (r.phrases) l.phrases = r.phrases.slice();
+        if (r.quiz) l.quiz = r.quiz.map((q) => Object.assign({}, q));
+      }
+      const seenW = new Set(l.words.map((w) => w.en.toLowerCase()));
+      (x.w || []).forEach((pair) => {
+        const en = pair[0];
+        if (!seenW.has(en.toLowerCase())) {
+          l.words.push({ en, it: pair[1] });
+          seenW.add(en.toLowerCase());
+        }
+      });
+      const seenP = new Set(l.phrases.map((p) => p.toLowerCase()));
+      (x.p || []).forEach((p) => {
+        if (!seenP.has(p.toLowerCase())) {
+          l.phrases.push(p);
+          seenP.add(p.toLowerCase());
+        }
+      });
+      if (x.q) l.quiz = x.q.map((q) => Object.assign({}, q));
+      if (x.g) l.grammar = x.g;
+    });
+  }
+
+  // ─── Quiz esteso: domande originali + generate dal contenuto della lezione ───
+  function shuffleArr(a) {
+    const r = a.slice();
+    for (let i = r.length - 1; i > 0; i--) {
+      const j = Math.floor(Math.random() * (i + 1));
+      [r[i], r[j]] = [r[j], r[i]];
+    }
+    return r;
+  }
+  function itParts(s) {
+    return String(s || '').toLowerCase().split(/[\/,;()]/).map((x) => x.trim()).filter(Boolean);
+  }
+  function itOverlap(a, b) {
+    const pb = itParts(b);
+    return itParts(a).some((x) => pb.includes(x));
+  }
+  let glossMap = null;
+  function glossOf(en) {
+    if (!glossMap) {
+      glossMap = {};
+      window.COURSE_A1.lessons.forEach((l) =>
+        (l.words || []).forEach((w) => {
+          const k = String(w.en).toLowerCase();
+          glossMap[k] = (glossMap[k] || '') + ' / ' + w.it;
+        })
+      );
+    }
+    return glossMap[String(en).toLowerCase()] || '';
+  }
+  function levelPools(lesson) {
+    const data = window.COURSE_A1;
+    const words = [];
+    const phrases = [];
+    data.lessons.forEach((l) => {
+      if (l.id === lesson.id || l.level !== lesson.level) return;
+      (l.words || []).forEach((w) => words.push(w));
+      (l.phrases || []).forEach((p) => phrases.push(p));
+    });
+    return { words, phrases };
+  }
+  function wordDistractors(target, lesson, get) {
+    const pool = levelPools(lesson);
+    const others = (lesson.words || []).concat(pool.words).filter((w) => w && w.en && w.it);
+    const seen = new Set([String(get(target)).toLowerCase()]);
+    const res = [];
+    for (const w of shuffleArr(others)) {
+      if (w === target) continue;
+      const v = String(get(w));
+      if (
+        seen.has(v.toLowerCase()) ||
+        itOverlap(target.it, w.it) ||
+        itOverlap(glossOf(target.en), w.it) ||
+        itOverlap(target.it, glossOf(w.en)) ||
+        w.en.toLowerCase() === target.en.toLowerCase()
+      ) continue;
+      seen.add(v.toLowerCase());
+      res.push(v);
+      if (res.length === 3) return res;
+    }
+    return null;
+  }
+  function makeWordQ(w, lesson, dir) {
+    const en2it = dir === 'en2it';
+    const d = wordDistractors(w, lesson, en2it ? (x) => x.it : (x) => x.en);
+    if (!d) return null;
+    const correct = en2it ? w.it : w.en;
+    const options = shuffleArr([correct].concat(d));
+    return {
+      type: 'choice',
+      q: en2it ? '«' + w.en + '» =' : 'Come si dice «' + w.it + '» in inglese?',
+      options,
+      a: options.indexOf(correct),
+      ref: { k: 'w', en: w.en, it: w.it, lid: lesson.id }
+    };
+  }
+  function makeListenQ(p, lesson) {
+    const phr = (lesson.phrases || []).filter(Boolean);
+    let alt = shuffleArr(phr.filter((x) => x !== p));
+    if (alt.length < 3) {
+      const pool = levelPools(lesson);
+      alt = alt.concat(shuffleArr(pool.phrases.filter((x) => x !== p && !alt.includes(x))));
+    }
+    alt = alt.slice(0, 3);
+    if (alt.length < 3) return null;
+    const options = shuffleArr([p].concat(alt));
+    return { type: 'listen', text: p, q: 'Ascolta e scegli la frase giusta', options, a: options.indexOf(p), ref: { k: 'p', text: p, lid: lesson.id } };
+  }
+  function orderable(p) {
+    const n = String(p).split(/\s+/).length;
+    return n >= 4 && n <= 9;
+  }
+  function makeOrderQ(p, lesson) {
+    const toks = p.split(/\s+/);
+    let sh = shuffleArr(toks);
+    for (let t = 0; t < 6 && sh.join(' ') === p; t++) sh = shuffleArr(toks);
+    return { type: 'order', text: p, q: 'Rimetti in ordine le parole', tokens: sh, ref: { k: 'p', text: p, lid: lesson.id } };
+  }
+  function buildLessonQuiz(lesson) {
+    const out = (lesson.quiz || []).map((q) =>
+      Object.assign({ type: 'choice' }, q, { ref: { k: 'q', lid: lesson.id } })
+    );
+    const known = new Set(out.map((q) => q.q));
+    const gen = [];
+    const own = shuffleArr((lesson.words || []).filter((w) => w && w.en && w.it));
+    own.slice(0, 3).forEach((w) => {
+      const it = makeWordQ(w, lesson, 'en2it');
+      if (it && !known.has(it.q)) gen.push(it);
+    });
+    own.slice(3, 5).forEach((w) => {
+      const it = makeWordQ(w, lesson, 'it2en');
+      if (it) gen.push(it);
+    });
+    const phr = (lesson.phrases || []).filter(Boolean);
+    shuffleArr(phr).slice(0, 2).forEach((p) => {
+      const it = makeListenQ(p, lesson);
+      if (it) gen.push(it);
+    });
+    shuffleArr(phr.filter(orderable)).slice(0, 2).forEach((p) => gen.push(makeOrderQ(p, lesson)));
+    return out.concat(shuffleArr(gen)).slice(0, 12);
+  }
+
+  // ─── Ripasso errori: archivio + ripetizione a intervalli ───
+  const ERR_KEY = 'quaderno_errors_v1';
+  const ERR_INTERVALS = [0, 1, 3, 7, 14, 30]; // giorni tra un ripasso e il successivo
+  function errLoad() {
+    try {
+      return JSON.parse(localStorage.getItem(ERR_KEY) || '{}') || {};
+    } catch (_) {
+      return {};
+    }
+  }
+  function errSave(db) {
+    try {
+      localStorage.setItem(ERR_KEY, JSON.stringify(db));
+    } catch (_) {}
+  }
+  function dayNum() {
+    const d = new Date();
+    return Math.floor((d.getTime() - d.getTimezoneOffset() * 60000) / 86400000);
+  }
+  function errKey(item) {
+    const r = item && item.ref;
+    if (!r) return '';
+    if (r.k === 'w') return 'w:' + String(r.en).toLowerCase();
+    if (r.k === 'p') return 'p:' + String(r.text).toLowerCase();
+    return 'q:' + r.lid + ':' + item.q;
+  }
+  function recordQuizResult(item, correct) {
+    const key = errKey(item);
+    if (!key) return;
+    const db = errLoad();
+    const e = db[key];
+    const today = dayNum();
+    if (!correct) {
+      const r = item.ref;
+      db[key] = {
+        k: r.k,
+        lid: r.lid,
+        en: r.en,
+        it: r.it,
+        text: r.text,
+        q: r.k === 'q' ? { q: item.q, options: item.options.slice(), a: item.a } : undefined,
+        box: 0,
+        due: today,
+        n: ((e && e.n) || 0) + 1
+      };
+    } else if (e && e.due <= today) {
+      e.box++;
+      if (e.box >= ERR_INTERVALS.length) delete db[key];
+      else e.due = today + ERR_INTERVALS[e.box];
+    }
+    errSave(db);
+  }
+  function errCounts() {
+    const db = errLoad();
+    const today = dayNum();
+    const all = Object.values(db);
+    return { total: all.length, due: all.filter((e) => e.due <= today).length };
+  }
+  function buildReviewItems(limit) {
+    const db = errLoad();
+    const today = dayNum();
+    const data = window.COURSE_A1;
+    const due = Object.values(db)
+      .filter((e) => e.due <= today)
+      .sort((x, y) => x.due - y.due || x.box - y.box)
+      .slice(0, limit || 10);
+    const items = [];
+    due.forEach((e) => {
+      const lesson = data.lessons.find((l) => l.id === e.lid) || data.lessons[0];
+      let it = null;
+      if (e.k === 'w') {
+        const first = Math.random() < 0.5 ? 'en2it' : 'it2en';
+        it = makeWordQ({ en: e.en, it: e.it }, lesson, first) ||
+          makeWordQ({ en: e.en, it: e.it }, lesson, first === 'en2it' ? 'it2en' : 'en2it');
+      } else if (e.k === 'p') {
+        it = orderable(e.text) && Math.random() < 0.5 ? makeOrderQ(e.text, lesson) : makeListenQ(e.text, lesson);
+        if (!it && orderable(e.text)) it = makeOrderQ(e.text, lesson);
+      } else if (e.k === 'q' && e.q) {
+        const mixed = shuffleArr(e.q.options.map((o, i) => ({ o, i })));
+        it = {
+          type: 'choice',
+          q: e.q.q,
+          options: mixed.map((x) => x.o),
+          a: mixed.findIndex((x) => x.i === e.q.a),
+          ref: { k: 'q', lid: e.lid }
+        };
+      }
+      if (it) items.push(it);
+    });
+    return shuffleArr(items);
+  }
+  let reviewMode = false;
+  let reviewItems = [];
+  function quizBox() {
+    return reviewMode ? $('#reviewQuiz') : $('#courseQuiz');
+  }
+  function quizItems() {
+    if (reviewMode) return reviewItems;
+    return (currentLesson && (currentLesson._quiz || currentLesson.quiz)) || [];
+  }
+
+  // ─── Dettato ───
+  let dictTarget = '';
+  function nextDictation() {
+    if (!currentLesson || !currentLesson.phrases.length) return;
+    const list = currentLesson.phrases;
+    let p = dictTarget;
+    for (let t = 0; t < 12 && (p === dictTarget || !p) ; t++) p = list[Math.floor(Math.random() * list.length)];
+    dictTarget = p;
+    if ($('#dictInput')) $('#dictInput').value = '';
+    if ($('#dictResult')) $('#dictResult').innerHTML = '';
+  }
 
   // ─── Course A1 ───────────────────────────────────────────
   const COURSE_KEY = 'quaderno_v16_course';
@@ -2637,12 +3105,55 @@
   }
 
 
+  function updateReviewUI() {
+    const c = errCounts();
+    const info = $('#reviewInfo');
+    const btn = $('#reviewStart');
+    if (info) {
+      info.textContent = c.total
+        ? c.due + ' da ripassare oggi · ' + c.total + ' in archivio'
+        : 'Qui finiscono le domande sbagliate nei quiz: le rivedrai a intervalli finché non le ricordi.';
+    }
+    if (btn) {
+      btn.disabled = !c.due;
+      btn.textContent = c.due ? 'Inizia ripasso (' + Math.min(c.due, 10) + ')' : 'Niente da ripassare oggi';
+    }
+    const home = $('#homeReviewSub');
+    if (home) home.textContent = c.due ? c.due + ' da ripassare' : c.total ? 'Tutto in pari' : 'Dai quiz sbagliati';
+  }
+  function startReview() {
+    const items = buildReviewItems(10);
+    if (!items.length) {
+      updateReviewUI();
+      return;
+    }
+    reviewMode = true;
+    reviewItems = items;
+    quizIndex = 0;
+    quizScore = 0;
+    if ($('#courseOverview')) $('#courseOverview').hidden = true;
+    if ($('#courseLesson')) $('#courseLesson').hidden = true;
+    if ($('#courseReview')) $('#courseReview').hidden = false;
+    if ($('#reviewDesc')) $('#reviewDesc').textContent = items.length + ' domande dai tuoi errori';
+    renderQuizQ();
+  }
+  function closeReview() {
+    reviewMode = false;
+    reviewItems = [];
+    if ($('#courseReview')) $('#courseReview').hidden = true;
+    showCourseOverview();
+    updateHome();
+  }
+
   function showCourseOverview() {
+    reviewMode = false;
+    if ($('#courseReview')) $('#courseReview').hidden = true;
     const ov = $('#courseOverview');
     const les = $('#courseLesson');
     if (ov) ov.hidden = false;
     if (les) les.hidden = true;
     renderCourseList();
+    updateReviewUI();
   }
 
   function setCourseStep(n) {
@@ -2665,10 +3176,11 @@
     if (n === '3') {
       quizIndex = 0;
       quizScore = 0;
+      if (currentLesson) currentLesson._quiz = buildLessonQuiz(currentLesson);
       renderQuizQ();
     }
     if (n === '4') {
-      const total = currentLesson ? currentLesson.quiz.length : 0;
+      const total = quizItems().length;
       if ($('#courseCompleteTitle'))
         $('#courseCompleteTitle').textContent = currentLesson ? currentLesson.title : 'Lezione';
       if ($('#courseCompleteScore'))
@@ -2687,8 +3199,10 @@
     if ($('#coursePracticeEn')) $('#coursePracticeEn').textContent = p;
     if ($('#coursePracticePrompt'))
       $('#coursePracticePrompt').textContent = 'Ripeti: “' + p + '”';
-    if ($('#coursePracticeIt')) $('#coursePracticeIt').textContent = '';
-    if ($('#coursePracticeResult')) $('#coursePracticeResult').textContent = '';
+    if ($('#coursePracticeIt')) $('#coursePracticeIt').textContent = lookupSentenceIt(p);
+    if ($('#coursePracticeResult')) $('#coursePracticeResult').innerHTML = '';
+    if ($('#coursePracticeGemOut')) $('#coursePracticeGemOut').innerHTML = '';
+    if (!dictTarget) nextDictation();
   }
 
   function openLesson(id) {
@@ -2700,6 +3214,9 @@
     quizIndex = 0;
     quizScore = 0;
     practiceIdx = 0;
+    dictTarget = '';
+    reviewMode = false;
+    if ($('#courseReview')) $('#courseReview').hidden = true;
 
     const ov = $('#courseOverview');
     const view = $('#courseLesson');
@@ -2719,7 +3236,31 @@
         lesson.words.length +
         ' parole · ' +
         lesson.phrases.length +
-        ' frasi · quiz. Tocca per ascoltare.';
+        ' frasi' + (lesson.grammar ? ' · regola' : '') + ' · quiz. Tocca per ascoltare.';
+
+    const gBox = $('#courseGrammar');
+    if (gBox) {
+      const g = lesson.grammar;
+      if (g && g.r) {
+        const attr = (t) => escapeHtml(t).replace(/"/g, '&quot;');
+        gBox.hidden = false;
+        $('#courseGrammarRule').textContent = g.r;
+        $('#courseGrammarEx').innerHTML = (g.ex || [])
+          .map(
+            (p) =>
+              '<div class="phrase-card"><div><div class="en">' + escapeHtml(p[0]) +
+              '</div><div class="it">' + escapeHtml(p[1]) +
+              '</div></div><button type="button" data-speak-en="' + attr(p[0]) +
+              '" aria-label="Ascolta">🔊</button></div>'
+          )
+          .join('');
+        const eb = $('#courseGrammarErr');
+        eb.textContent = g.e || '';
+        eb.hidden = !g.e;
+      } else {
+        gBox.hidden = true;
+      }
+    }
 
     if ($('#courseWordChips')) {
       $('#courseWordChips').innerHTML = lesson.words
@@ -2744,7 +3285,9 @@
           (p) =>
             '<div class="phrase-card"><div><div class="en">' +
             escapeHtml(p) +
-            '</div></div><button type="button" data-speak-en="' +
+            '</div>' +
+            (lookupSentenceIt(p) ? '<div class="it">' + escapeHtml(lookupSentenceIt(p)) + '</div>' : '') +
+            '</div><button type="button" data-speak-en="' +
             escapeHtml(p) +
             '" aria-label="Ascolta">🔊</button></div>'
         )
@@ -2755,10 +3298,21 @@
   }
 
   function renderQuizQ() {
-    const box = $('#courseQuiz');
-    if (!box || !currentLesson) return;
-    if (quizIndex >= currentLesson.quiz.length) {
-      const total = currentLesson.quiz.length;
+    const box = quizBox();
+    if (!box || (!currentLesson && !reviewMode)) return;
+    const items = quizItems();
+    if (quizIndex >= items.length && reviewMode) {
+      const left = errCounts();
+      box.innerHTML =
+        '<div class="quiz-score">Ripasso finito: ' + quizScore + '/' + items.length + '</div>' +
+        '<p class="hint center">' +
+        (left.due ? left.due + ' errori ancora da ripassare: rifai il ripasso quando vuoi.' : 'Niente altro da ripassare oggi. Ottimo lavoro!') +
+        '</p><button type="button" class="primary-btn" id="reviewDone" style="width:100%">Chiudi</button>';
+      $('#reviewDone')?.addEventListener('click', closeReview);
+      return;
+    }
+    if (quizIndex >= items.length) {
+      const total = items.length;
       box.innerHTML =
         '<div class="quiz-score">Punteggio: ' +
         quizScore +
@@ -2769,13 +3323,20 @@
       setTimeout(() => setCourseStep('4'), 600);
       return;
     }
-    const item = currentLesson.quiz[quizIndex];
+    const item = items[quizIndex];
+    const head =
+      '<div class="quiz-q">' + (quizIndex + 1) + '/' + items.length + ' · ' + escapeHtml(item.q) + '</div>';
+    if (item.type === 'order') {
+      renderOrderQ(box, item, head);
+      return;
+    }
+    const tools =
+      item.type === 'listen'
+        ? '<div class="quiz-tools"><button type="button" class="ghost-btn" id="quizPlay">🔊 Ascolta</button><button type="button" class="ghost-btn" id="quizPlaySlow">🐢 Lenta</button></div>'
+        : '';
     box.innerHTML =
-      '<div class="quiz-q">' +
-      (quizIndex + 1) +
-      '. ' +
-      escapeHtml(item.q) +
-      '</div>' +
+      head +
+      tools +
       item.options
         .map(
           (o, i) =>
@@ -2786,11 +3347,17 @@
             '</button>'
         )
         .join('');
+    if (item.type === 'listen') {
+      $('#quizPlay')?.addEventListener('click', () => speak(item.text));
+      $('#quizPlaySlow')?.addEventListener('click', () => speak(item.text, 'en-US', 0.65));
+      setTimeout(() => speak(item.text), 250);
+    }
     $$('.quiz-opt', box).forEach((btn) => {
       btn.addEventListener('click', () => {
         const i = parseInt(btn.dataset.qi, 10);
         const correct = i === item.a;
         if (correct) quizScore++;
+        recordQuizResult(item, correct);
         btn.classList.add(correct ? 'correct' : 'wrong');
         $$('.quiz-opt', box).forEach((b) => {
           b.disabled = true;
@@ -2804,8 +3371,65 @@
     });
   }
 
+  function renderOrderQ(box, item, head) {
+    const chosen = [];
+    let done = false;
+    box.innerHTML =
+      head +
+      '<div class="quiz-tools"><button type="button" class="ghost-btn" id="quizPlay">🔊 Ascolta</button><button type="button" class="ghost-btn" id="orderReset">Ricomincia</button></div>' +
+      '<div class="order-answer" id="orderAns"></div><div class="order-bank" id="orderBank"></div><p class="quiz-fix" id="orderFix"></p>';
+    const ans = $('#orderAns', box);
+    const bank = $('#orderBank', box);
+    const draw = () => {
+      ans.innerHTML = chosen
+        .map((ti, k) => '<button type="button" class="order-token" data-k="' + k + '">' + escapeHtml(item.tokens[ti]) + '</button>')
+        .join('');
+      bank.innerHTML = item.tokens
+        .map(
+          (t, ti) =>
+            '<button type="button" class="order-token" data-ti="' + ti + '"' + (chosen.includes(ti) ? ' disabled' : '') + '>' + escapeHtml(t) + '</button>'
+        )
+        .join('');
+    };
+    const check = () => {
+      done = true;
+      const built = chosen.map((ti) => item.tokens[ti]).join(' ');
+      const ok = built === item.text;
+      if (ok) quizScore++;
+      recordQuizResult(item, ok);
+      ans.classList.add(ok ? 'correct' : 'wrong');
+      if (!ok) $('#orderFix', box).textContent = 'Corretto: ' + item.text;
+      $$('.order-token', box).forEach((b) => (b.disabled = true));
+      setTimeout(() => {
+        quizIndex++;
+        renderQuizQ();
+      }, ok ? 800 : 1800);
+    };
+    bank.addEventListener('click', (e) => {
+      const b = e.target.closest('[data-ti]');
+      if (done || !b || b.disabled) return;
+      chosen.push(parseInt(b.dataset.ti, 10));
+      draw();
+      if (chosen.length === item.tokens.length) check();
+    });
+    ans.addEventListener('click', (e) => {
+      const b = e.target.closest('[data-k]');
+      if (done || !b) return;
+      chosen.splice(parseInt(b.dataset.k, 10), 1);
+      draw();
+    });
+    $('#orderReset', box).addEventListener('click', () => {
+      if (done) return;
+      chosen.length = 0;
+      draw();
+    });
+    $('#quizPlay', box).addEventListener('click', () => speak(item.text));
+    draw();
+  }
+
   // ─── Wire events ─────────────────────────────────────────
   function init() {
+    try { applyCoursePlus(); } catch (e) { console.warn('course plus', e); }
     try { initTheme(); } catch (e) { console.warn(e); }
     try { loadSettings(); } catch (e) { console.warn(e); }
     try { filterOxford(); } catch (e) { console.warn(e); }
@@ -2967,6 +3591,7 @@
       }
       btn.classList.add('recording');
       $('#rtHint').textContent = 'Ascolto…';
+      recTarget = currentRtSentence;
       rtRec = startRecognition(
         'en-US',
         (t) => {
@@ -3245,6 +3870,13 @@
     $$('#courseSteps .lstep').forEach((b) =>
       b.addEventListener('click', () => setCourseStep(b.dataset.cstep))
     );
+    $('#reviewStart')?.addEventListener('click', startReview);
+    $('#reviewClose')?.addEventListener('click', closeReview);
+    $('#homeReviewCard')?.addEventListener('click', () => {
+      showScreen('course');
+      showCourseOverview();
+      if (errCounts().due) startReview();
+    });
     $('#courseToStep2')?.addEventListener('click', () => setCourseStep('2'));
     $('#courseToStep3')?.addEventListener('click', () => setCourseStep('3'));
     $('#courseWordChips')?.addEventListener('click', (e) => {
@@ -3259,6 +3891,45 @@
     $('#coursePracticeListen')?.addEventListener('click', () => {
       const t = $('#coursePracticeEn')?.textContent;
       if (t && t !== '—') speak(t);
+    });
+    $('#rtGemBtn')?.addEventListener('click', () =>
+      gemPronounce($('#rtGemBtn'), $('#rtGemOut'), currentRtSentence)
+    );
+    $('#coursePracticeGem')?.addEventListener('click', () =>
+      gemPronounce($('#coursePracticeGem'), $('#coursePracticeGemOut'), $('#coursePracticeEn')?.textContent || '')
+    );
+    $('#coursePracticeSlow')?.addEventListener('click', () => {
+      const t = $('#coursePracticeEn')?.textContent;
+      if (t && t !== '—') speak(t, 'en-US', 0.65);
+    });
+    $('#courseGrammarEx')?.addEventListener('click', (e) => {
+      const btn = e.target.closest('[data-speak-en]');
+      if (btn) speak(btn.dataset.speakEn);
+    });
+    $('#dictListen')?.addEventListener('click', () => {
+      if (!dictTarget) nextDictation();
+      speak(dictTarget);
+    });
+    $('#dictSlow')?.addEventListener('click', () => {
+      if (!dictTarget) nextDictation();
+      speak(dictTarget, 'en-US', 0.65);
+    });
+    $('#dictNext')?.addEventListener('click', () => {
+      nextDictation();
+      speak(dictTarget);
+    });
+    $('#dictCheck')?.addEventListener('click', () => {
+      if (!dictTarget) {
+        nextDictation();
+        speak(dictTarget);
+        return;
+      }
+      const typed = ($('#dictInput')?.value || '').trim();
+      if (!typed) return;
+      const fb = wordFeedback(dictTarget, typed);
+      $('#dictResult').innerHTML =
+        escapeHtml(fb.allOk ? '✓ Perfetto!' : '△ Controlla le parole in rosso') + '<div>' + fb.html + '</div>';
+      if (fb.allOk) touchStudy(0, 'course');
     });
     $('#coursePracticeNext')?.addEventListener('click', () => {
       if (!currentLesson) return;
@@ -3277,13 +3948,15 @@
       }
       btn.classList.add('recording');
       $('#coursePracticeResult').textContent = 'Ascolto…';
+      recTarget = target;
       courseRec = startRecognition(
         'en-US',
         (t) => {
           btn.classList.remove('recording');
           const r = offlineEvaluate(target, t);
-          $('#coursePracticeResult').textContent =
-            (r.ok ? '✓ ' : '✗ ') + r.feedback + ' — Hai detto: “' + t + '”';
+          $('#coursePracticeResult').innerHTML =
+            escapeHtml((r.ok ? '✓ ' : '✗ ') + r.feedback + ' — Hai detto: “' + t + '”') +
+            '<div class="wordfb">' + wordFeedback(target, t).html + '</div>';
         },
         (err) => {
           btn.classList.remove('recording');
@@ -3298,7 +3971,7 @@
       touchStudy(0, 'course');
       prog.quiz[currentLesson.id] = {
         score: quizScore,
-        total: currentLesson.quiz.length
+        total: quizItems().length
       };
       saveCourseProgress(prog);
       updateHome();

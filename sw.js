@@ -1,4 +1,4 @@
-const CACHE = 'quaderno-gemini-private-v11';
+const CACHE = 'quaderno-gemini-private-v13';
 const CORE = [
   './',
   './index.html',
@@ -20,7 +20,12 @@ const CORE = [
   './data/oxford3000.js',
   './data/oxford-it.js',
   './data/sentences.js',
-  './data/course-a1.js'
+  './data/course-a1.js',
+  './data/sentences-it.js',
+  './data/course-plus-a1.js',
+  './data/course-plus-a2.js',
+  './data/course-plus-b1.js',
+  './data/course-plus-b2.js'
 ];
 
 self.addEventListener('install', (event) => {

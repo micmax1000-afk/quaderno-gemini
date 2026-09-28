@@ -179,6 +179,70 @@
     return callGeminiStream(systemPrompt, userText, history, null);
   }
 
+  /** Una richiesta con audio (base64) + testo. Risposta JSON. Solo su azione esplicita dell'utente. */
+  async function callGeminiAudio(systemPrompt, userText, audio) {
+    const key = getKey();
+    if (!key) throw new Error('Inserisci la API Key Gemini in Impostazioni.');
+    const preferred = getModel();
+    const models = [preferred, ...FALLBACK_MODELS.filter((m) => m !== preferred)];
+    let lastError = null;
+    abortController = new AbortController();
+    for (const model of models) {
+      try {
+        const url =
+          'https://generativelanguage.googleapis.com/v1beta/models/' +
+          encodeURIComponent(model) +
+          ':generateContent?key=' +
+          encodeURIComponent(key);
+        const res = await fetch(url, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          signal: abortController.signal,
+          body: JSON.stringify({
+            systemInstruction: { parts: [{ text: systemPrompt }] },
+            contents: [
+              {
+                role: 'user',
+                parts: [{ text: userText }, { inlineData: { mimeType: audio.mime, data: audio.data } }]
+              }
+            ],
+            generationConfig: {
+              temperature: 0.2,
+              maxOutputTokens: 1024,
+              responseMimeType: 'application/json'
+            }
+          })
+        });
+        if (!res.ok) {
+          let errMsg = 'Gemini (' + res.status + ')';
+          try {
+            const d = await res.json();
+            errMsg = (d.error && d.error.message) || errMsg;
+          } catch (_) {}
+          if (res.status === 404 || /not found|not supported/i.test(errMsg)) {
+            lastError = new Error(errMsg);
+            continue;
+          }
+          throw new Error(errMsg);
+        }
+        const json = await res.json();
+        const parts = (json.candidates && json.candidates[0] && json.candidates[0].content && json.candidates[0].content.parts) || [];
+        const text = parts.map((p) => p.text || '').join('');
+        if (!text.trim()) throw new Error('Risposta vuota da Gemini.');
+        try {
+          global.__lastGeminiModel = model;
+        } catch (_) {}
+        return extractJson(text);
+      } catch (e) {
+        if (e.name === 'AbortError') throw e;
+        lastError = e;
+        if (/not found|not supported|404/i.test(String(e.message || ''))) continue;
+        throw e;
+      }
+    }
+    throw lastError || new Error('Gemini non disponibile.');
+  }
+
   function abort() {
     try {
       if (abortController) abortController.abort();
@@ -192,6 +256,7 @@
     hasKey,
     callGemini,
     callGeminiStream,
+    callGeminiAudio,
     extractJson,
     friendlyError,
     abort,

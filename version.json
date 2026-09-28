@@ -1,5 +1,5 @@
 {
-  "version": "16.33-gemini-capacitor-5",
+  "version": "16.35-gemini-capacitor-7",
   "date": "2026-09-28",
-  "note": "Firma fissa, backup, font offline, prova voce"
+  "note": "Traduzioni offline complete, ripasso errori, pronuncia con Gemini su richiesta"
 }

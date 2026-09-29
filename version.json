@@ -1,5 +1,5 @@
 {
-  "version": "16.35-gemini-capacitor-7",
+  "version": "16.36-gemini-capacitor-8",
   "date": "2026-09-28",
-  "note": "Traduzioni offline complete, ripasso errori, pronuncia con Gemini su richiesta"
+  "note": "Tutor a schermo unico: lezione con regola ed errori nel contesto, conversazione guidata, i miei errori"
 }

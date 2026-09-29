@@ -2131,7 +2131,21 @@
         } catch (_) {}
       }
     }
-    setTutorStatus('Lezione: ' + (getSelectedTutorLesson()?.title || id));
+    updateTutorBar();
+    closeTutorPicker();
+    setTutorStatus('');
+  }
+
+  function lessonErrorsFor(lessonId) {
+    if (!lessonId) return [];
+    const db = errLoad();
+    return Object.values(db).filter((e) => e.lid === lessonId);
+  }
+  function describeError(e) {
+    if (e.k === 'w') return '«' + e.en + '» (' + e.it + ')';
+    if (e.k === 'p') return 'la frase «' + e.text + '»';
+    if (e.k === 'q' && e.q) return 'la domanda «' + e.q.q + '»';
+    return '';
   }
 
   function lessonContextBlock(lesson) {
@@ -2146,12 +2160,18 @@
       .map((q) => q.q || '')
       .filter(Boolean)
       .join(' / ');
+    const g = lesson.grammar;
+    const grammarLine = g ? 'Regola: ' + g.r + (g.e ? ' Errore tipico: ' + g.e : '') : '';
+    const errs = lessonErrorsFor(lesson.id).map(describeError).filter(Boolean);
+    const errLine = errs.length ? 'Errori che lo studente ha già sbagliato in questa lezione: ' + errs.join('; ') + '.' : '';
     return (
       'Livello: ' + (lesson.level || '') + '\n' +
       'Titolo: ' + (lesson.title || '') + '\n' +
+      (grammarLine ? grammarLine + '\n' : '') +
       'Parole: ' + words + '\n' +
       'Frasi: ' + phrases + '\n' +
-      'Esempi quiz: ' + quiz
+      'Esempi quiz: ' + quiz +
+      (errLine ? '\n' + errLine : '')
     );
   }
 
@@ -2161,6 +2181,7 @@
       'Spieghi in italiano chiaro, con esempi in inglese e traduzione IT quando serve. ' +
       'Livello della lezione: ' + (lesson?.level || tutorLevel) + '. ' +
       'Non inventare regole sbagliate. Sii pratico, breve ma completo (max ~250 parole se non chiedono di più). ' +
+      "Se lo studente ha errori registrati su questa lezione, tienine conto quando spieghi o fai esercizi, senza bisogno di ripeterli tutti a ogni messaggio. " +
       'Contesto lezione corso:\n' + lessonContextBlock(lesson)
     );
   }
@@ -2190,17 +2211,28 @@
     setTutorStatus('');
   }
 
-  function setTutorMode(mode) {
-    const lesson = $('#tutorPanelLesson');
-    const tools = $('#tutorPanelTools');
-    const chat = document.querySelector('.tutor-chat-wrap');
-    if (lesson) lesson.hidden = mode !== 'lesson';
-    if (tools) tools.hidden = mode !== 'tools';
-    // in strumenti nascondi chat lezione per spazio
-    if (chat) chat.hidden = mode === 'tools';
-    $$('#tutorModeTabs .seg').forEach((b) => {
-      b.classList.toggle('active', b.dataset.tmode === mode);
-    });
+  function updateTutorBar() {
+    const lesson = getSelectedTutorLesson();
+    const lv = $('#tutorLessonLevel');
+    const nm = $('#tutorLessonName');
+    if (lv) lv.textContent = tutorLevel;
+    if (nm) nm.textContent = lesson ? lesson.title || lesson.id : 'Scegli una lezione';
+  }
+  function openTutorPicker() {
+    const p = $('#tutorLessonPicker');
+    if (p) p.hidden = false;
+    $('#tutorLessonBar')?.classList.add('open');
+  }
+  function closeTutorPicker() {
+    const p = $('#tutorLessonPicker');
+    if (p) p.hidden = true;
+    $('#tutorLessonBar')?.classList.remove('open');
+  }
+  function toggleTutorPicker() {
+    const p = $('#tutorLessonPicker');
+    if (!p) return;
+    if (p.hidden) openTutorPicker();
+    else closeTutorPicker();
   }
 
   function setTutorStatus(msg, isError) {
@@ -2220,16 +2252,15 @@
           row.querySelectorAll('.chip').forEach((c) => c.classList.remove('active'));
           b.classList.add('active');
           fillTutorLessons();
+          updateTutorBar();
         });
       });
       row.dataset.ready = '1';
     }
-    const sel = $('#tutorLesson');
-    if (sel && !sel.dataset.ready) {
-      sel.addEventListener('change', () => {
-        selectTutorLesson(sel.value);
-      });
-      sel.dataset.ready = '1';
+    const bar = $('#tutorLessonBar');
+    if (bar && !bar.dataset.ready) {
+      bar.addEventListener('click', toggleTutorPicker);
+      bar.dataset.ready = '1';
     }
     const quick = $('#tutorQuick');
     if (quick && !quick.dataset.ready) {
@@ -2240,10 +2271,12 @@
     }
     // sempre ripopola (COURSE può essere pronto solo dopo)
     fillTutorLessons();
+    updateTutorBar();
     if (!window.COURSE_A1 || !window.COURSE_A1.lessons) {
       setTutorStatus('Attendi caricamento corso…', true);
       setTimeout(() => {
         fillTutorLessons();
+        updateTutorBar();
         if (window.COURSE_A1 && window.COURSE_A1.lessons) {
           setTutorStatus(window.COURSE_A1.lessons.length + ' lezioni pronte');
         }
@@ -2289,6 +2322,27 @@
         '». Numerale 1-5. Sotto ogni frase metti la traduzione italiana su una riga "IT: …". Frasi utili nella vita reale, non troppo lunghe.'
       );
     }
+    if (kind === 'conversation') {
+      return (
+        'Facciamo una breve conversazione in inglese sul tema «' +
+        title +
+        '», livello ' +
+        (lesson?.level || tutorLevel) +
+        '. Fammi UNA domanda semplice per iniziare, in inglese, con la traduzione italiana sotto su una riga "IT: …". ' +
+        'Aspetta la mia risposta: quando rispondo, correggimi con gentilezza se serve (frase corretta + il motivo in una riga), poi fai la domanda successiva. Una domanda alla volta.'
+      );
+    }
+    if (kind === 'myerrors') {
+      const errs = lessonErrorsFor(lesson?.id).map(describeError).filter(Boolean);
+      if (!errs.length) return null;
+      return (
+        'Lo studente ha sbagliato questi elementi della lezione «' +
+        title +
+        '»: ' +
+        errs.join('; ') +
+        '. Per ciascuno spiega in una riga breve perché si sbaglia e dai un trucco pratico per ricordarlo. Elenco puntato, niente introduzione lunga.'
+      );
+    }
     if (kind === 'oral') {
       return (
         'Sei un esaminatore orale gentile. Tema: «' +
@@ -2317,7 +2371,15 @@
       setTutorStatus('Seleziona una lezione.', true);
       return;
     }
-    await sendTutorMessage(quickPromptFor(kind, lesson), true);
+    const prompt = quickPromptFor(kind, lesson);
+    if (kind === 'myerrors' && !prompt) {
+      const empty = $('#tutorEmpty');
+      if (empty) empty.remove();
+      addTutorBubble('ai', 'Non hai ancora errori registrati su questa lezione: fai qualche quiz, poi torna qui.');
+      setTutorStatus('');
+      return;
+    }
+    await sendTutorMessage(prompt, true);
   }
 
   async function sendTutorMessage(text, fromQuick) {
@@ -2383,7 +2445,6 @@
       tutorLevel = String(lesson.level).toUpperCase();
     }
     showScreen('tutor');
-    try { setTutorMode('lesson'); } catch (_) {}
     // chips active
     const row = $('#tutorLevelChips');
     if (row) {
@@ -2400,92 +2461,6 @@
         console.warn(e);
       }
     }, 80);
-  }
-
-  async function geminiOneShot(system, userMsg, outEl) {
-    if (!useGeminiAi()) {
-      if (outEl) {
-        outEl.hidden = false;
-        outEl.textContent = 'Inserisci la API Key Gemini in Impostazioni.';
-      }
-      return null;
-    }
-    const g = window.QuadernoGemini;
-    if (outEl) {
-      outEl.hidden = false;
-      outEl.textContent = '🤖 Gemini…';
-    }
-    try {
-      const data = await g.callGemini(system, userMsg, []);
-      let text = '';
-      if (typeof data === 'string') text = data;
-      else if (data && data.text) text = data.text;
-      else if (data && data.raw) text = data.raw;
-      else if (data && data.reply) text = data.reply;
-      else text = JSON.stringify(data);
-      if (outEl) outEl.textContent = text;
-      return text;
-    } catch (e) {
-      const msg = g.friendlyError ? g.friendlyError(e.message) : String(e.message || e);
-      if (outEl) outEl.textContent = '⚠️ ' + msg;
-      return null;
-    }
-  }
-
-  async function runHomeParaphrase() {
-    const input = ($('#homeParaInput')?.value || '').trim();
-    const out = $('#homeGeminiOut');
-    if (!input) {
-      if (out) {
-        out.hidden = false;
-        out.textContent = 'Scrivi una frase da parafrasare o tradurre.';
-      }
-      return;
-    }
-    const level = getLevel();
-    const system =
-      'Sei un tutor di inglese per studenti italiani di livello ' +
-      level +
-      '. ' +
-      'Se il testo è in italiano: fornisci 2 versioni in inglese naturale (A più semplice, B più fluida) + breve nota. ' +
-      'Se è in inglese: correggi e proponi una parafrasi al medesimo livello, con traduzione IT. ' +
-      'Rispondi in italiano per le note, frasi target in inglese.';
-    await geminiOneShot(system, input, out);
-    touchStudy(0, 'write');
-  }
-
-  async function runWeeklySummary() {
-    const out = $('#homeGeminiOut');
-    const st = loadStats();
-    const prog = loadCourseProgress();
-    const doneIds = Object.keys(prog.done || {});
-    const data = window.COURSE_A1;
-    const doneTitles = doneIds
-      .map((id) => {
-        const l = data && data.lessons && data.lessons.find((x) => x.id === id);
-        return l ? l.title + ' (' + (l.level || '') + ')' : id;
-      })
-      .slice(-15);
-    const due = dueCards();
-    const dueWords = due.slice(0, 20).map((c) => c.word).filter(Boolean);
-    const system =
-      'Sei un tutor di inglese. Scrivi un riepilogo settimanale motivante in italiano (max 200 parole). ' +
-      'Struttura: 1) Cosa hai fatto 2) 3 punti da ripassare 3) Un mini obiettivo per i prossimi giorni. ' +
-      'Sii concreto, niente frasi vuote.';
-    const userMsg =
-      'Minuti studio (totale app): ' +
-      Math.round(st.minutes || 0) +
-      '\\nStreak giorni: ' +
-      (st.streak || 0) +
-      '\\nLezioni corso completate (ultime): ' +
-      (doneTitles.join('; ') || 'nessuna') +
-      '\\nParole in coda ripasso: ' +
-      due.length +
-      ' — es. ' +
-      (dueWords.join(', ') || '—') +
-      '\\nLivello impostato: ' +
-      getLevel();
-    await geminiOneShot(system, userMsg, out);
   }
 
   async function courseGenFivePhrases() {
@@ -3744,24 +3719,7 @@
       sendTutorMessage($('#tutorInput')?.value);
     });
     $('#clearTutor')?.addEventListener('click', () => clearTutorChat());
-    $('#tutorExplainBtn')?.addEventListener('click', () => runTutorQuick('explain'));
 
-    $('#clearGeminiOut')?.addEventListener('click', () => {
-      const out = $('#homeGeminiOut');
-      if (out) {
-        out.innerHTML = '';
-        out.hidden = true;
-      }
-      const inp = $('#homeParaInput');
-      if (inp) inp.value = '';
-    });
-    const modeTabs = $('#tutorModeTabs');
-    if (modeTabs && !modeTabs.dataset.ready) {
-      modeTabs.querySelectorAll('[data-tmode]').forEach((b) => {
-        b.addEventListener('click', () => setTutorMode(b.dataset.tmode || 'lesson'));
-      });
-      modeTabs.dataset.ready = '1';
-    }
 
 
     // Gemini key
@@ -3858,8 +3816,6 @@
       openTutorForLesson(currentLesson.id, 'explain');
     });
     $('#courseGenPhrases')?.addEventListener('click', () => courseGenFivePhrases());
-    $('#homeParaBtn')?.addEventListener('click', () => runHomeParaphrase());
-    $('#homeWeeklySummary')?.addEventListener('click', () => runWeeklySummary());
     $('#courseBack')?.addEventListener('click', showCourseOverview);
     $('#courseUnits')?.addEventListener('click', (e) => {
       const b = e.target.closest('[data-unit]');

@@ -1280,8 +1280,6 @@ code {
 .tutor-actions .primary-btn {
   width: 100%;
 }
-/* hide long lesson list — select only for simplicity */
-.tutor-lesson-list { display: none !important; }
 
 /* ── Regola di grammatica, feedback parola per parola, dettato, quiz avanzato ── */
 .grammar-card { margin-bottom: 12px; }
@@ -1319,3 +1317,50 @@ code {
 .gem-tip { margin-top: 8px; padding: 8px 10px; border-left: 3px solid var(--accent); background: rgba(56,189,248,.08); border-radius: 8px; font-size: 13px; line-height: 1.45; }
 button.recording { animation: gempulse 1.1s ease-in-out infinite; }
 @keyframes gempulse { 50% { box-shadow: 0 0 0 6px rgba(248,113,113,.25); } }
+
+/* ── Tutor: barra lezione + pannello a comparsa ── */
+.tutor-lesson-bar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  padding: 10px 12px;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--line);
+  background: var(--surface);
+  color: var(--text);
+  font: inherit;
+  font-size: 14px;
+  cursor: pointer;
+  text-align: left;
+}
+.tutor-lesson-level {
+  flex-shrink: 0;
+  font-weight: 700;
+  font-size: 12px;
+  padding: 3px 8px;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--accent) 18%, transparent);
+  color: var(--accent);
+}
+.tutor-lesson-name {
+  flex: 1;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-weight: 600;
+}
+.tutor-lesson-caret {
+  flex-shrink: 0;
+  color: var(--muted);
+  transition: transform 0.15s ease;
+}
+.tutor-lesson-bar.open .tutor-lesson-caret { transform: rotate(180deg); }
+.tutor-picker {
+  margin-top: 6px;
+  padding: 10px;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--line);
+  background: var(--surface);
+}
+.tutor-picker .tutor-lesson-list { margin-bottom: 0; max-height: 200px; }

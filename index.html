@@ -389,43 +389,19 @@
         </div>
       </div>
 
-      <div class="seg-row" id="tutorModeTabs" role="tablist">
-        <button type="button" class="seg active" data-tmode="lesson">Lezione</button>
-        <button type="button" class="seg" data-tmode="tools">Strumenti</button>
-      </div>
-
-      <div id="tutorPanelLesson" class="tutor-panel">
+      <button type="button" class="tutor-lesson-bar" id="tutorLessonBar">
+        <span class="tutor-lesson-level" id="tutorLessonLevel">A1</span>
+        <span class="tutor-lesson-name" id="tutorLessonName">Scegli una lezione</span>
+        <span class="tutor-lesson-caret">▾</span>
+      </button>
+      <div id="tutorLessonPicker" class="tutor-picker" hidden>
         <div class="chip-row" id="tutorLevelChips">
           <button type="button" class="chip active" data-tlevel="A1">A1</button>
           <button type="button" class="chip" data-tlevel="A2">A2</button>
           <button type="button" class="chip" data-tlevel="B1">B1</button>
           <button type="button" class="chip" data-tlevel="B2">B2</button>
         </div>
-        <label class="field">
-          <span>Lezione</span>
-          <select id="tutorLesson" class="tutor-lesson-select"></select>
-        </label>
-        <div class="tutor-actions">
-          <button type="button" class="primary-btn" id="tutorExplainBtn" data-tq="explain">📖 Spiega lezione</button>
-        </div>
-        <div class="chip-row tutor-quick-wrap" id="tutorQuick">
-          <button type="button" class="chip" data-tq="examples">Esempi</button>
-          <button type="button" class="chip" data-tq="mistakes">Errori tipici</button>
-          <button type="button" class="chip" data-tq="practice">Esercizio</button>
-        </div>
-      </div>
-
-      <div id="tutorPanelTools" class="tutor-panel" hidden>
-        <label class="field">
-          <span>Traduci / parafrasa</span>
-          <textarea id="homeParaInput" rows="2" placeholder="Frase in IT o EN…"></textarea>
-        </label>
-        <div class="btn-row tutor-tools-btns">
-          <button type="button" class="primary-btn" id="homeParaBtn">🔄 Parafrasa</button>
-          <button type="button" class="ghost-btn" id="homeWeeklySummary">📅 Riepilogo</button>
-          <button type="button" class="ghost-btn" id="clearGeminiOut">Pulisci</button>
-        </div>
-        <div id="homeGeminiOut" class="gemini-out" hidden></div>
+        <div class="tutor-lesson-list" id="tutorLessonList"></div>
       </div>
 
       <div class="tutor-chat-wrap">
@@ -433,6 +409,14 @@
           <div class="empty-chat" id="tutorEmpty">
             Scegli una lezione → «Spiega», oppure scrivi una domanda.
           </div>
+        </div>
+        <div class="chip-row tutor-quick-wrap" id="tutorQuick">
+          <button type="button" class="chip" data-tq="explain">📖 Spiega</button>
+          <button type="button" class="chip" data-tq="examples">💬 Esempi</button>
+          <button type="button" class="chip" data-tq="mistakes">⚠️ Errori tipici</button>
+          <button type="button" class="chip" data-tq="practice">✏️ Esercizio</button>
+          <button type="button" class="chip" data-tq="conversation">🗣️ Conversazione</button>
+          <button type="button" class="chip" data-tq="myerrors">🔁 I miei errori</button>
         </div>
         <div class="composer tutor-composer">
           <textarea id="tutorInput" rows="1" placeholder="Chiedi qualcosa…" enterkeyhint="send"></textarea>

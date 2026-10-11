@@ -1,4 +1,4 @@
-/* Quaderno d'Inglese V16.32-G — build PERSONALE con DeepSeek (non store) */
+/* Quaderno d'Inglese V16.32-G — build PERSONALE con AI Groq/DeepSeek (non store) */
 (function () {
   'use strict';
 
@@ -384,7 +384,7 @@
     const g = window.QuadernoGemini;
     fb.innerHTML =
       offlineWriteFeedback(p, text) +
-      '<p class="hint">🤖 Correzione DeepSeek in corso…</p>';
+      '<p class="hint">🤖 Correzione AI in corso…</p>';
     try {
       const system =
         'Sei un insegnante di inglese per studenti italiani. ' +
@@ -406,7 +406,7 @@
       fb.innerHTML =
         offlineWriteFeedback(p, text) +
         '<div class="wf-card" style="margin-top:12px">' +
-        '<div class="wf-badge ok">Correzione DeepSeek' +
+        '<div class="wf-badge ok">Correzione AI' +
         (score !== '' ? ' · ' + score + '/100' : '') +
         '</div>' +
         (praise ? '<p class="wf-msg">' + escapeHtml(String(praise)) + '</p>' : '') +
@@ -943,7 +943,7 @@
     if (!g) return;
     const pending = document.createElement('div');
     pending.className = 'dlg-feedback ai-extra';
-    pending.textContent = '🤖 Analisi DeepSeek…';
+    pending.textContent = '🤖 Analisi AI…';
     thread.appendChild(pending);
     thread.scrollTop = thread.scrollHeight;
     try {
@@ -1149,14 +1149,14 @@
 
     // Chat libera con Gemini
     if (!useGeminiAi()) {
-      setTalkStatus('Scegli un dialogo (🎬) oppure inserisci la API Key DeepSeek in Impostazioni per la chat libera.', true);
+      setTalkStatus('Scegli un dialogo (🎬) oppure inserisci la API Key in Impostazioni per la chat libera.', true);
       sendBtn.disabled = false;
       input.disabled = false;
       return;
     }
 
     const g = window.QuadernoGemini;
-    setTalkStatus('🤖 DeepSeek…', false);
+    setTalkStatus('🤖 AI…', false);
     const empty = $('#talkEmpty');
     if (empty) empty.remove();
     const bubble = addTalkBubble('ai', '…', true);
@@ -1188,7 +1188,7 @@
       if (body) body.textContent = reply;
       bubble.classList.remove('streaming');
       talkHistory.push({ role: 'model', text: reply });
-      setTalkStatus('🤖 DeepSeek');
+      setTalkStatus('🤖 AI');
       if (autoSpeak()) {
         const enOnly = reply.split(/\nIT:/i)[0].trim();
         speak(enOnly || reply, 'en-GB');
@@ -1639,7 +1639,7 @@
     };
   }
 
-  // ─── Pronuncia con DeepSeek (solo su richiesta) ───
+  // ─── Pronuncia con l'AI (solo su richiesta) ───
   function gemPronPrompt() {
     return (
       'Sei un insegnante di pronuncia inglese per studenti italiani adulti. ' +
@@ -1673,35 +1673,164 @@
     out.innerHTML = html;
   }
 
-  // DeepSeek non accetta audio: il riconoscimento vocale trascrive, poi l'AI valuta il testo.
-  let gemRec = null; // { rec, btn, label }
-  function gemPronounce(btn, out, target) {
+  function encodeWav16k(chunks, srcRate) {
+    let len = 0;
+    chunks.forEach((c) => (len += c.length));
+    const all = new Float32Array(len);
+    let o = 0;
+    chunks.forEach((c) => { all.set(c, o); o += c.length; });
+    const target = 16000;
+    const ratio = srcRate / target;
+    const outLen = Math.max(1, Math.floor(all.length / ratio));
+    const pcm = new Int16Array(outLen);
+    let sumSq = 0;
+    for (let i = 0; i < outLen; i++) {
+      const a = Math.floor(i * ratio);
+      const b = Math.min(all.length, Math.floor((i + 1) * ratio));
+      let acc = 0;
+      for (let j = a; j < b; j++) acc += all[j];
+      const v = Math.max(-1, Math.min(1, b > a ? acc / (b - a) : 0));
+      sumSq += v * v;
+      pcm[i] = v < 0 ? v * 0x8000 : v * 0x7fff;
+    }
+    const buf = new ArrayBuffer(44 + pcm.length * 2);
+    const dv = new DataView(buf);
+    const wr = (off, str) => { for (let i = 0; i < str.length; i++) dv.setUint8(off + i, str.charCodeAt(i)); };
+    wr(0, 'RIFF'); dv.setUint32(4, 36 + pcm.length * 2, true); wr(8, 'WAVE'); wr(12, 'fmt ');
+    dv.setUint32(16, 16, true); dv.setUint16(20, 1, true); dv.setUint16(22, 1, true);
+    dv.setUint32(24, target, true); dv.setUint32(28, target * 2, true); dv.setUint16(32, 2, true); dv.setUint16(34, 16, true);
+    wr(36, 'data'); dv.setUint32(40, pcm.length * 2, true);
+    new Int16Array(buf, 44).set(pcm);
+    const bytes = new Uint8Array(buf);
+    let bin = '';
+    for (let i = 0; i < bytes.length; i += 0x8000) bin += String.fromCharCode.apply(null, bytes.subarray(i, i + 0x8000));
+    return { mime: 'audio/wav', data: btoa(bin), seconds: pcm.length / target, rms: Math.sqrt(sumSq / outLen) };
+  }
+
+  async function startWavRecorder(maxMs, onAutoStop) {
+    if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+      throw new Error('Registrazione audio non disponibile su questo dispositivo.');
+    }
+    const stream = await navigator.mediaDevices.getUserMedia({
+      audio: { channelCount: 1, echoCancellation: true, noiseSuppression: true }
+    });
+    const AC = window.AudioContext || window.webkitAudioContext;
+    const ctx = new AC();
+    try { if (ctx.state === 'suspended') await ctx.resume(); } catch (_) {}
+    const srcNode = ctx.createMediaStreamSource(stream);
+    const proc = ctx.createScriptProcessor(4096, 1, 1);
+    const chunks = [];
+    proc.onaudioprocess = (e) => chunks.push(new Float32Array(e.inputBuffer.getChannelData(0)));
+    srcNode.connect(proc);
+    proc.connect(ctx.destination);
+    let stopped = false;
+    const timer = setTimeout(() => { if (!stopped && onAutoStop) onAutoStop(); }, maxMs);
+    return {
+      stop: async () => {
+        if (stopped) return null;
+        stopped = true;
+        clearTimeout(timer);
+        try { proc.disconnect(); srcNode.disconnect(); } catch (_) {}
+        stream.getTracks().forEach((t) => t.stop());
+        const rate = ctx.sampleRate;
+        try { await ctx.close(); } catch (_) {}
+        return encodeWav16k(chunks, rate);
+      }
+    };
+  }
+
+  async function gemPronEvaluate(btn, out, target, heard) {
+    const g = window.QuadernoGemini;
+    heard = String(heard || '').trim();
+    if (!heard) {
+      out.innerHTML = '<div class="hint">Non ho sentito nulla: avvicinati al microfono e riprova.</div>';
+      return;
+    }
+    btn.disabled = true;
+    out.innerHTML = '<div class="hint">🤖 L\u2019AI valuta…</div>';
+    try {
+      const data = await g.callJson(gemPronPrompt(), 'Frase target: "' + target + '"\nTrascrizione: "' + heard + '"');
+      if (data && !data.heard) data.heard = heard;
+      renderGemPron(out, target, data);
+      touchStudy(0, 'rt');
+    } catch (e) {
+      out.innerHTML = '<div class="hint">⚠️ ' + escapeHtml(g.friendlyError(e.message)) + '</div>';
+    }
+    btn.disabled = false;
+  }
+
+  // Con Groq: registrazione + Whisper (trascrizione letterale). Altrimenti: riconoscimento vocale del telefono.
+  let gemRec = null; // { rec, btn, label, whisper }
+  async function gemPronounce(btn, out, target) {
     const g = window.QuadernoGemini;
     if (!target || target === '—' || /^Scegli un tema/.test(target)) {
       out.innerHTML = '<div class="hint">Scegli prima una frase.</div>';
       return;
     }
     if (!g || !g.hasKey()) {
-      out.innerHTML = '<div class="hint">Serve la API Key DeepSeek in Impostazioni.</div>';
+      out.innerHTML = '<div class="hint">Serve la API Key in Impostazioni.</div>';
       return;
     }
-    if (!speechAvailable()) {
-      out.innerHTML = '<div class="hint">Riconoscimento vocale non disponibile su questo dispositivo.</div>';
-      return;
-    }
-    const reset = (cur) => {
-      if (gemRec === cur) gemRec = null;
+    if (gemRec && gemRec.btn === btn) {
+      // secondo tocco: ferma
+      const cur = gemRec;
+      if (!cur.whisper) {
+        try { cur.rec && cur.rec.stop && cur.rec.stop(); } catch (_) {}
+        return;
+      }
+      gemRec = null;
       btn.classList.remove('recording');
       btn.textContent = cur.label;
-    };
-    if (gemRec && gemRec.btn === btn) {
-      // secondo tocco: ferma l'ascolto (il risultato arriva comunque)
-      try { gemRec.rec && gemRec.rec.stop && gemRec.rec.stop(); } catch (_) {}
+      btn.disabled = true;
+      let audio = null;
+      try { audio = await cur.rec.stop(); } catch (_) {}
+      btn.disabled = false;
+      if (!audio || audio.seconds < 0.4 || audio.rms < 0.004) {
+        out.innerHTML = '<div class="hint">Non ho sentito nulla: avvicinati al microfono e riprova. (Nessuna chiamata all\u2019AI.)</div>';
+        return;
+      }
+      out.innerHTML = '<div class="hint">🤖 Trascrivo…</div>';
+      let heard = '';
+      try {
+        heard = await g.transcribe(audio);
+      } catch (e) {
+        out.innerHTML = '<div class="hint">⚠️ ' + escapeHtml(g.friendlyError(e.message)) + '</div>';
+        return;
+      }
+      await gemPronEvaluate(btn, out, target, heard);
       return;
     }
     if (gemRec) return; // un'altra registrazione è in corso
     ttsStop();
-    const cur = { rec: null, btn, label: btn.textContent };
+    const label = btn.textContent;
+
+    if (g.canTranscribe() && navigator.mediaDevices && navigator.mediaDevices.getUserMedia) {
+      try {
+        const rec = await startWavRecorder(12000, () => btn.click());
+        gemRec = { rec, btn, label, whisper: true };
+        btn.textContent = '⏹ Stop e valuta';
+        btn.classList.add('recording');
+        out.innerHTML = '<div class="hint">Sto registrando… leggi la frase e tocca Stop (massimo 12 secondi).</div>';
+      } catch (e) {
+        const denied = e && /denied|NotAllowed|Permission/i.test(String(e.name || '') + String(e.message || ''));
+        out.innerHTML =
+          '<div class="hint">' +
+          escapeHtml(denied ? 'Permesso microfono negato: consentilo dalle impostazioni del telefono.' : (e && e.message) || 'Registrazione non riuscita.') +
+          '</div>';
+      }
+      return;
+    }
+
+    if (!speechAvailable()) {
+      out.innerHTML = '<div class="hint">Riconoscimento vocale non disponibile su questo dispositivo.</div>';
+      return;
+    }
+    const cur = { rec: null, btn, label, whisper: false };
+    const reset = () => {
+      if (gemRec === cur) gemRec = null;
+      btn.classList.remove('recording');
+      btn.textContent = label;
+    };
     gemRec = cur;
     btn.textContent = '⏹ Stop';
     btn.classList.add('recording');
@@ -1709,30 +1838,12 @@
     recTarget = target;
     cur.rec = startRecognition(
       'en-US',
-      async (heard) => {
-        reset(cur);
-        heard = String(heard || '').trim();
-        if (!heard) {
-          out.innerHTML = '<div class="hint">Non ho sentito nulla: avvicinati al microfono e riprova. (Nessuna chiamata a DeepSeek.)</div>';
-          return;
-        }
-        btn.disabled = true;
-        out.innerHTML = '<div class="hint">🤖 DeepSeek valuta…</div>';
-        try {
-          const data = await g.callJson(
-            gemPronPrompt(),
-            'Frase target: "' + target + '"\nTrascrizione: "' + heard + '"'
-          );
-          if (data && !data.heard) data.heard = heard;
-          renderGemPron(out, target, data);
-          touchStudy(0, 'rt');
-        } catch (e) {
-          out.innerHTML = '<div class="hint">⚠️ ' + escapeHtml(g.friendlyError(e.message)) + '</div>';
-        }
-        btn.disabled = false;
+      (heard) => {
+        reset();
+        gemPronEvaluate(btn, out, target, heard);
       },
       (err) => {
-        reset(cur);
+        reset();
         out.innerHTML = '<div class="hint">' + escapeHtml(err || 'Non ho sentito bene: riprova.') + '</div>';
       }
     );
@@ -2332,7 +2443,7 @@
     const raw = String(text || '').trim();
     if (!raw) return;
     if (!useGeminiAi()) {
-      setTutorStatus('Serve la API Key DeepSeek in Impostazioni (e «Usa AI» attivo).', true);
+      setTutorStatus('Serve la API Key in Impostazioni (e «Usa AI» attivo).', true);
       return;
     }
     const g = window.QuadernoGemini;
@@ -2347,7 +2458,7 @@
     addTutorBubble('user', raw);
     tutorHistory.push({ role: 'user', text: raw });
     const bubble = addTutorBubble('ai', '…', true);
-    setTutorStatus('🤖 DeepSeek spiega…');
+    setTutorStatus('🤖 L’AI spiega…');
     try {
       const system = tutorSystemPrompt(lesson);
       const hist = tutorHistory.slice(-10).map((h) => ({
@@ -2368,7 +2479,7 @@
       if (body) body.textContent = reply;
       bubble.classList.remove('streaming');
       tutorHistory.push({ role: 'model', text: reply });
-      setTutorStatus('🤖 ' + (window.__lastGeminiModel || 'DeepSeek'));
+      setTutorStatus('🤖 ' + (window.__lastGeminiModel || 'AI'));
       touchStudy(0, 'talk');
     } catch (e) {
       bubble.classList.remove('streaming');
@@ -2415,7 +2526,7 @@
       return;
     }
     if (!useGeminiAi()) {
-      alert('Inserisci la API Key DeepSeek in Impostazioni.');
+      alert('Inserisci la API Key in Impostazioni.');
       return;
     }
     openTutorForLesson(currentLesson.id, 'phrases');
@@ -2439,7 +2550,7 @@
     }
     const tb = $('#tutorKeyBadge');
     if (tb) {
-      tb.textContent = has ? 'DeepSeek ok' : 'Serve key';
+      tb.textContent = has ? 'AI ok' : 'Serve key';
       tb.style.opacity = has ? '1' : '0.7';
     }
     const inp = $('#apiKey');
@@ -2453,7 +2564,8 @@
     const s = loadJSON(STORAGE.settings, {});
     if (s.level) $('#level').value = s.level;
     if (s.topic) $('#topic').value = s.topic;
-    if (s.model && $('#model')) $('#model').value = s.model;
+    if (s.provider && $('#provider')) $('#provider').value = s.provider;
+    if (window.QuadernoGemini) window.QuadernoGemini.fillModelSelect(s.model);
     if (typeof s.useGemini === 'boolean' && $('#useGemini'))
       $('#useGemini').checked = s.useGemini;
     if (typeof s.autoSpeak === 'boolean') $('#autoSpeak').checked = s.autoSpeak;
@@ -2473,7 +2585,8 @@
     saveJSON(STORAGE.settings, {
       level: getLevel(),
       topic: getTopic(),
-      model: $('#model')?.value || 'deepseek-chat',
+      provider: $('#provider')?.value || 'groq',
+      model: $('#model')?.value || '',
       useGemini: $('#useGemini')?.checked !== false,
       autoSpeak: autoSpeak(),
       speechRate: speechRate(),
@@ -2575,7 +2688,7 @@
 
 
   // ─── Backup / ripristino ─────────────────────────────────
-  const BACKUP_SKIP = ['quaderno_v16_deepseek_key', 'quaderno_v16_oxford_cache'];
+  const BACKUP_SKIP = ['quaderno_v16_groq_key', 'quaderno_v16_deepseek_key', 'quaderno_v16_gemini_key', 'quaderno_v16_oxford_cache'];
 
   function buildBackup() {
     const data = {};
@@ -3672,11 +3785,11 @@
     $('#saveKey')?.addEventListener('click', () => {
       const v = ($('#apiKey')?.value || '').trim();
       if (!v) {
-        alert('Incolla la API Key DeepSeek (platform.deepseek.com).');
+        alert('Incolla la API Key del provider scelto.');
         return;
       }
       try {
-        localStorage.setItem('quaderno_v16_deepseek_key', v);
+        localStorage.setItem(window.QuadernoGemini.keyStorage(), v);
       } catch (e) {
         alert('Impossibile salvare la chiave.');
         return;
@@ -3687,12 +3800,18 @@
     });
     $('#clearKey')?.addEventListener('click', () => {
       try {
-        localStorage.removeItem('quaderno_v16_deepseek_key');
+        localStorage.removeItem(window.QuadernoGemini.keyStorage());
       } catch (_) {}
       if ($('#apiKey')) {
         $('#apiKey').value = '';
-        $('#apiKey').placeholder = 'sk-…';
+        window.QuadernoGemini.fillModelSelect($('#model')?.value);
       }
+      updateKeyStatus();
+    });
+    $('#provider')?.addEventListener('change', () => {
+      if ($('#apiKey')) $('#apiKey').value = '';
+      window.QuadernoGemini.fillModelSelect('');
+      saveSettings();
       updateKeyStatus();
     });
     $('#model')?.addEventListener('change', () => {
@@ -3756,7 +3875,7 @@
         return;
       }
       if (!useGeminiAi()) {
-        alert('Inserisci la API Key DeepSeek in Impostazioni.');
+        alert('Inserisci la API Key in Impostazioni.');
         return;
       }
       openTutorForLesson(currentLesson.id, 'explain');
@@ -3927,7 +4046,7 @@
     }
   }
 
-  // build DeepSeek: la chiave resta in localStorage
+  // build AI: la chiave resta in localStorage
 
   document.addEventListener('visibilitychange', onStudyVisibility);
   window.addEventListener('pagehide', () => flushStudyTime(false));

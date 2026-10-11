@@ -1,26 +1,27 @@
-# Quaderno d'Inglese — build PERSONALE con DeepSeek
+# Quaderno d'Inglese — build PERSONALE con AI (Groq gratis / DeepSeek)
 
 **Non pubblicare su Play Store / App Store.**
 
 Questa cartella è una copia privata basata su v16.32 offline, con:
 
-- API **DeepSeek** (chiave tua in Impostazioni) — prima era Gemini
+- AI a scelta in Impostazioni: **Groq** (gratis, predefinito) o **DeepSeek** (a pagamento) — prima era Gemini
 - Correzione **Scrivi** con AI (oltre al feedback offline)
 - **Chat libera** in Dialoghi (senza script 🎬) se c’è la chiave
-- Valutazione extra su **Ripeti** con AI (il riconoscimento vocale trascrive, DeepSeek valuta il testo: DeepSeek non accetta audio)
+- Valutazione pronuncia su **Ripeti** con AI (con Groq: registrazione trascritta da Whisper; con DeepSeek: riconoscimento vocale del telefono)
 - Fallback offline se manca chiave o rete
 
 ## Setup
 
-1. Apri [DeepSeek Platform](https://platform.deepseek.com/api_keys), ricarica un piccolo credito e crea una API key (`sk-…`)
-2. Apri l’app → **Impostazioni** → incolla chiave → **Salva chiave**
+1. Apri [Groq Console](https://console.groq.com/keys) → **Create API Key** (gratis, `gsk_…`).
+   In alternativa [DeepSeek](https://platform.deepseek.com/api_keys) (a pagamento, `sk-…`)
+2. Apri l’app → **Impostazioni** → scegli il **Provider** → incolla chiave → **Salva chiave**
 3. Lascia attivo «Usa AI quando la chiave è presente»
 
 La chiave resta solo in `localStorage` del browser/dispositivo.
 
 ## Differenza vs build store
 
-| | Offline (store) | Questa (DeepSeek) |
+| | Offline (store) | Questa (AI) |
 |--|-----------------|-----------------|
 | Rete | Non serve | Serve per AI |
 | API key | No | Sì (tua) |

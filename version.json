@@ -1,5 +1,5 @@
 {
-  "version": "16.37-deepseek-capacitor-8",
+  "version": "16.38-groq-capacitor-8",
   "date": "2026-10-11",
-  "note": "AI passata da Gemini a DeepSeek (chiave sk-… in Impostazioni)"
+  "note": "Provider AI a scelta: Groq (gratis, predefinito) o DeepSeek; pronuncia con Whisper su Groq"
 }

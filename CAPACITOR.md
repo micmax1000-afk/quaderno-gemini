@@ -1,6 +1,6 @@
 # Quaderno Gemini — Capacitor + APK (uso privato)
 
-App **personale**, non per Play Store. La API key Gemini resta sul dispositivo (Impostazioni).
+App **personale**, non per Play Store. La API key DeepSeek resta sul dispositivo (Impostazioni).
 
 ## ID app
 - `appId`: `it.privato.quaderno.gemini`
@@ -40,7 +40,7 @@ npx cap open android
 ```
 
 ## Microfono e rete
-- `INTERNET` → chiamate Gemini  
+- `INTERNET` → chiamate DeepSeek  
 - `RECORD_AUDIO` → Ripeti / speech (se il browser WebView lo espone)
 
 ## Dopo ogni modifica alla PWA

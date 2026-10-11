@@ -1,4 +1,4 @@
-/* Quaderno d'Inglese V16.32-G — build PERSONALE con Gemini (non store) */
+/* Quaderno d'Inglese V16.32-G — build PERSONALE con DeepSeek (non store) */
 (function () {
   'use strict';
 
@@ -384,7 +384,7 @@
     const g = window.QuadernoGemini;
     fb.innerHTML =
       offlineWriteFeedback(p, text) +
-      '<p class="hint">🤖 Correzione Gemini in corso…</p>';
+      '<p class="hint">🤖 Correzione DeepSeek in corso…</p>';
     try {
       const system =
         'Sei un insegnante di inglese per studenti italiani. ' +
@@ -406,7 +406,7 @@
       fb.innerHTML =
         offlineWriteFeedback(p, text) +
         '<div class="wf-card" style="margin-top:12px">' +
-        '<div class="wf-badge ok">Correzione Gemini' +
+        '<div class="wf-badge ok">Correzione DeepSeek' +
         (score !== '' ? ' · ' + score + '/100' : '') +
         '</div>' +
         (praise ? '<p class="wf-msg">' + escapeHtml(String(praise)) + '</p>' : '') +
@@ -943,7 +943,7 @@
     if (!g) return;
     const pending = document.createElement('div');
     pending.className = 'dlg-feedback ai-extra';
-    pending.textContent = '🤖 Analisi Gemini…';
+    pending.textContent = '🤖 Analisi DeepSeek…';
     thread.appendChild(pending);
     thread.scrollTop = thread.scrollHeight;
     try {
@@ -1149,14 +1149,14 @@
 
     // Chat libera con Gemini
     if (!useGeminiAi()) {
-      setTalkStatus('Scegli un dialogo (🎬) oppure inserisci la API Key Gemini in Impostazioni per la chat libera.', true);
+      setTalkStatus('Scegli un dialogo (🎬) oppure inserisci la API Key DeepSeek in Impostazioni per la chat libera.', true);
       sendBtn.disabled = false;
       input.disabled = false;
       return;
     }
 
     const g = window.QuadernoGemini;
-    setTalkStatus('🤖 Gemini…', false);
+    setTalkStatus('🤖 DeepSeek…', false);
     const empty = $('#talkEmpty');
     if (empty) empty.remove();
     const bubble = addTalkBubble('ai', '…', true);
@@ -1188,7 +1188,7 @@
       if (body) body.textContent = reply;
       bubble.classList.remove('streaming');
       talkHistory.push({ role: 'model', text: reply });
-      setTalkStatus('🤖 Gemini');
+      setTalkStatus('🤖 DeepSeek');
       if (autoSpeak()) {
         const enOnly = reply.split(/\nIT:/i)[0].trim();
         speak(enOnly || reply, 'en-GB');
@@ -1639,84 +1639,19 @@
     };
   }
 
-  // ─── Pronuncia con Gemini (solo su richiesta) ───
-  function encodeWav16k(chunks, srcRate) {
-    let len = 0;
-    chunks.forEach((c) => (len += c.length));
-    const all = new Float32Array(len);
-    let o = 0;
-    chunks.forEach((c) => { all.set(c, o); o += c.length; });
-    const target = 16000;
-    const ratio = srcRate / target;
-    const outLen = Math.max(1, Math.floor(all.length / ratio));
-    const pcm = new Int16Array(outLen);
-    let sumSq = 0;
-    for (let i = 0; i < outLen; i++) {
-      const a = Math.floor(i * ratio);
-      const b = Math.min(all.length, Math.floor((i + 1) * ratio));
-      let acc = 0;
-      for (let j = a; j < b; j++) acc += all[j];
-      const v = Math.max(-1, Math.min(1, b > a ? acc / (b - a) : 0));
-      sumSq += v * v;
-      pcm[i] = v < 0 ? v * 0x8000 : v * 0x7fff;
-    }
-    const buf = new ArrayBuffer(44 + pcm.length * 2);
-    const dv = new DataView(buf);
-    const wr = (off, str) => { for (let i = 0; i < str.length; i++) dv.setUint8(off + i, str.charCodeAt(i)); };
-    wr(0, 'RIFF'); dv.setUint32(4, 36 + pcm.length * 2, true); wr(8, 'WAVE'); wr(12, 'fmt ');
-    dv.setUint32(16, 16, true); dv.setUint16(20, 1, true); dv.setUint16(22, 1, true);
-    dv.setUint32(24, target, true); dv.setUint32(28, target * 2, true); dv.setUint16(32, 2, true); dv.setUint16(34, 16, true);
-    wr(36, 'data'); dv.setUint32(40, pcm.length * 2, true);
-    new Int16Array(buf, 44).set(pcm);
-    const bytes = new Uint8Array(buf);
-    let bin = '';
-    for (let i = 0; i < bytes.length; i += 0x8000) bin += String.fromCharCode.apply(null, bytes.subarray(i, i + 0x8000));
-    return { mime: 'audio/wav', data: btoa(bin), seconds: pcm.length / target, rms: Math.sqrt(sumSq / outLen) };
-  }
-
-  async function startWavRecorder(maxMs, onAutoStop) {
-    if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
-      throw new Error('Registrazione audio non disponibile su questo dispositivo.');
-    }
-    const stream = await navigator.mediaDevices.getUserMedia({
-      audio: { channelCount: 1, echoCancellation: true, noiseSuppression: true }
-    });
-    const AC = window.AudioContext || window.webkitAudioContext;
-    const ctx = new AC();
-    try { if (ctx.state === 'suspended') await ctx.resume(); } catch (_) {}
-    const srcNode = ctx.createMediaStreamSource(stream);
-    const proc = ctx.createScriptProcessor(4096, 1, 1);
-    const chunks = [];
-    proc.onaudioprocess = (e) => chunks.push(new Float32Array(e.inputBuffer.getChannelData(0)));
-    srcNode.connect(proc);
-    proc.connect(ctx.destination);
-    let stopped = false;
-    const timer = setTimeout(() => { if (!stopped && onAutoStop) onAutoStop(); }, maxMs);
-    return {
-      stop: async () => {
-        if (stopped) return null;
-        stopped = true;
-        clearTimeout(timer);
-        try { proc.disconnect(); srcNode.disconnect(); } catch (_) {}
-        stream.getTracks().forEach((t) => t.stop());
-        const rate = ctx.sampleRate;
-        try { await ctx.close(); } catch (_) {}
-        return encodeWav16k(chunks, rate);
-      }
-    };
-  }
-
+  // ─── Pronuncia con DeepSeek (solo su richiesta) ───
   function gemPronPrompt() {
     return (
       'Sei un insegnante di pronuncia inglese per studenti italiani adulti. ' +
-      "Ascolta l'audio: lo studente sta leggendo ad alta voce la frase target. " +
-      'Valuta la PRONUNCIA (suoni, accento di parola, chiarezza), non solo se le parole sono quelle giuste. ' +
-      'Sii onesto e incoraggiante: se una parola è pronunciata male, dillo e spiega come correggerla. ' +
-      'Rispondi SOLO con JSON valido: {"heard":"trascrizione fedele di ciò che senti",' +
+      'Lo studente ha letto ad alta voce la frase target; il riconoscimento vocale del telefono ha trascritto ciò che ha capito. ' +
+      'Dalle differenze tra target e trascrizione deduci le parole pronunciate male o poco chiare ' +
+      '(es. "ship"→"sheep", "think"→"sink", parole mancanti) e spiega come correggerle. ' +
+      'Sii onesto e incoraggiante. ' +
+      'Rispondi SOLO con JSON valido: {"heard":"la trascrizione",' +
       '"score":numero da 0 a 100,' +
       '"words":[{"w":"parola del target, nello stesso ordine","ok":true o false,"note":"se ok è false: cosa cambiare, in italiano, max 12 parole"}],' +
       '"tip":"un consiglio pratico in italiano, max 2 frasi"}. ' +
-      "Se l'audio è vuoto o incomprensibile: score 0 e spiegalo nel tip."
+      'Se la trascrizione è vuota o non c\u2019entra nulla: score 0 e spiegalo nel tip.'
     );
   }
 
@@ -1738,58 +1673,69 @@
     out.innerHTML = html;
   }
 
+  // DeepSeek non accetta audio: il riconoscimento vocale trascrive, poi l'AI valuta il testo.
   let gemRec = null; // { rec, btn, label }
-  async function gemPronounce(btn, out, target) {
+  function gemPronounce(btn, out, target) {
     const g = window.QuadernoGemini;
     if (!target || target === '—' || /^Scegli un tema/.test(target)) {
       out.innerHTML = '<div class="hint">Scegli prima una frase.</div>';
       return;
     }
     if (!g || !g.hasKey()) {
-      out.innerHTML = '<div class="hint">Serve la API Key Gemini in Impostazioni.</div>';
+      out.innerHTML = '<div class="hint">Serve la API Key DeepSeek in Impostazioni.</div>';
       return;
     }
-    if (gemRec && gemRec.btn === btn) {
-      // secondo tocco: ferma e invia
-      const cur = gemRec;
-      gemRec = null;
+    if (!speechAvailable()) {
+      out.innerHTML = '<div class="hint">Riconoscimento vocale non disponibile su questo dispositivo.</div>';
+      return;
+    }
+    const reset = (cur) => {
+      if (gemRec === cur) gemRec = null;
       btn.classList.remove('recording');
-      btn.disabled = true;
-      let audio = null;
-      try { audio = await cur.rec.stop(); } catch (_) {}
       btn.textContent = cur.label;
-      if (!audio || audio.seconds < 0.4 || audio.rms < 0.004) {
-        btn.disabled = false;
-        out.innerHTML = '<div class="hint">Non ho sentito nulla: avvicinati al microfono e riprova. (Nessuna chiamata a Gemini.)</div>';
-        return;
-      }
-      out.innerHTML = '<div class="hint">🤖 Gemini ascolta…</div>';
-      try {
-        const data = await g.callGeminiAudio(gemPronPrompt(), 'Frase target: "' + target + '"', audio);
-        renderGemPron(out, target, data);
-        touchStudy(0, 'rt');
-      } catch (e) {
-        out.innerHTML = '<div class="hint">⚠️ ' + escapeHtml(g.friendlyError(e.message)) + '</div>';
-      }
-      btn.disabled = false;
+    };
+    if (gemRec && gemRec.btn === btn) {
+      // secondo tocco: ferma l'ascolto (il risultato arriva comunque)
+      try { gemRec.rec && gemRec.rec.stop && gemRec.rec.stop(); } catch (_) {}
       return;
     }
     if (gemRec) return; // un'altra registrazione è in corso
     ttsStop();
-    try {
-      const label = btn.textContent;
-      const rec = await startWavRecorder(12000, () => btn.click());
-      gemRec = { rec, btn, label };
-      btn.textContent = '⏹ Stop e valuta';
-      btn.classList.add('recording');
-      out.innerHTML = '<div class="hint">Sto registrando… leggi la frase e tocca Stop (massimo 12 secondi).</div>';
-    } catch (e) {
-      const denied = e && /denied|NotAllowed|Permission/i.test(String(e.name || '') + String(e.message || ''));
-      out.innerHTML =
-        '<div class="hint">' +
-        escapeHtml(denied ? 'Permesso microfono negato: consentilo dalle impostazioni del telefono.' : (e && e.message) || 'Registrazione non riuscita.') +
-        '</div>';
-    }
+    const cur = { rec: null, btn, label: btn.textContent };
+    gemRec = cur;
+    btn.textContent = '⏹ Stop';
+    btn.classList.add('recording');
+    out.innerHTML = '<div class="hint">Ti ascolto… leggi la frase ad alta voce.</div>';
+    recTarget = target;
+    cur.rec = startRecognition(
+      'en-US',
+      async (heard) => {
+        reset(cur);
+        heard = String(heard || '').trim();
+        if (!heard) {
+          out.innerHTML = '<div class="hint">Non ho sentito nulla: avvicinati al microfono e riprova. (Nessuna chiamata a DeepSeek.)</div>';
+          return;
+        }
+        btn.disabled = true;
+        out.innerHTML = '<div class="hint">🤖 DeepSeek valuta…</div>';
+        try {
+          const data = await g.callJson(
+            gemPronPrompt(),
+            'Frase target: "' + target + '"\nTrascrizione: "' + heard + '"'
+          );
+          if (data && !data.heard) data.heard = heard;
+          renderGemPron(out, target, data);
+          touchStudy(0, 'rt');
+        } catch (e) {
+          out.innerHTML = '<div class="hint">⚠️ ' + escapeHtml(g.friendlyError(e.message)) + '</div>';
+        }
+        btn.disabled = false;
+      },
+      (err) => {
+        reset(cur);
+        out.innerHTML = '<div class="hint">' + escapeHtml(err || 'Non ho sentito bene: riprova.') + '</div>';
+      }
+    );
   }
 
   async function evaluateRt(spoken) {
@@ -2386,7 +2332,7 @@
     const raw = String(text || '').trim();
     if (!raw) return;
     if (!useGeminiAi()) {
-      setTutorStatus('Serve la API Key Gemini in Impostazioni (e «Usa AI» attivo).', true);
+      setTutorStatus('Serve la API Key DeepSeek in Impostazioni (e «Usa AI» attivo).', true);
       return;
     }
     const g = window.QuadernoGemini;
@@ -2401,7 +2347,7 @@
     addTutorBubble('user', raw);
     tutorHistory.push({ role: 'user', text: raw });
     const bubble = addTutorBubble('ai', '…', true);
-    setTutorStatus('🤖 Gemini spiega…');
+    setTutorStatus('🤖 DeepSeek spiega…');
     try {
       const system = tutorSystemPrompt(lesson);
       const hist = tutorHistory.slice(-10).map((h) => ({
@@ -2422,7 +2368,7 @@
       if (body) body.textContent = reply;
       bubble.classList.remove('streaming');
       tutorHistory.push({ role: 'model', text: reply });
-      setTutorStatus('🤖 ' + (window.__lastGeminiModel || 'Gemini'));
+      setTutorStatus('🤖 ' + (window.__lastGeminiModel || 'DeepSeek'));
       touchStudy(0, 'talk');
     } catch (e) {
       bubble.classList.remove('streaming');
@@ -2469,7 +2415,7 @@
       return;
     }
     if (!useGeminiAi()) {
-      alert('Inserisci la API Key Gemini in Impostazioni.');
+      alert('Inserisci la API Key DeepSeek in Impostazioni.');
       return;
     }
     openTutorForLesson(currentLesson.id, 'phrases');
@@ -2482,7 +2428,7 @@
     const hint = $('#topModelHint');
     if (hint) {
       hint.textContent = has
-        ? (g.getModel() || 'Gemini').replace(/^gemini-/, 'AI · ')
+        ? g.modelLabel(g.getModel())
         : 'Offline / no key';
     }
     const st = $('#keyStatus');
@@ -2493,7 +2439,7 @@
     }
     const tb = $('#tutorKeyBadge');
     if (tb) {
-      tb.textContent = has ? 'Gemini ok' : 'Serve key';
+      tb.textContent = has ? 'DeepSeek ok' : 'Serve key';
       tb.style.opacity = has ? '1' : '0.7';
     }
     const inp = $('#apiKey');
@@ -2527,7 +2473,7 @@
     saveJSON(STORAGE.settings, {
       level: getLevel(),
       topic: getTopic(),
-      model: $('#model')?.value || 'gemini-3.6-flash',
+      model: $('#model')?.value || 'deepseek-chat',
       useGemini: $('#useGemini')?.checked !== false,
       autoSpeak: autoSpeak(),
       speechRate: speechRate(),
@@ -2629,7 +2575,7 @@
 
 
   // ─── Backup / ripristino ─────────────────────────────────
-  const BACKUP_SKIP = ['quaderno_v16_gemini_key', 'quaderno_v16_oxford_cache'];
+  const BACKUP_SKIP = ['quaderno_v16_deepseek_key', 'quaderno_v16_oxford_cache'];
 
   function buildBackup() {
     const data = {};
@@ -3726,11 +3672,11 @@
     $('#saveKey')?.addEventListener('click', () => {
       const v = ($('#apiKey')?.value || '').trim();
       if (!v) {
-        alert('Incolla la API Key da Google AI Studio.');
+        alert('Incolla la API Key DeepSeek (platform.deepseek.com).');
         return;
       }
       try {
-        localStorage.setItem('quaderno_v16_gemini_key', v);
+        localStorage.setItem('quaderno_v16_deepseek_key', v);
       } catch (e) {
         alert('Impossibile salvare la chiave.');
         return;
@@ -3741,11 +3687,11 @@
     });
     $('#clearKey')?.addEventListener('click', () => {
       try {
-        localStorage.removeItem('quaderno_v16_gemini_key');
+        localStorage.removeItem('quaderno_v16_deepseek_key');
       } catch (_) {}
       if ($('#apiKey')) {
         $('#apiKey').value = '';
-        $('#apiKey').placeholder = 'AIza…';
+        $('#apiKey').placeholder = 'sk-…';
       }
       updateKeyStatus();
     });
@@ -3810,7 +3756,7 @@
         return;
       }
       if (!useGeminiAi()) {
-        alert('Inserisci la API Key Gemini in Impostazioni.');
+        alert('Inserisci la API Key DeepSeek in Impostazioni.');
         return;
       }
       openTutorForLesson(currentLesson.id, 'explain');
@@ -3981,7 +3927,7 @@
     }
   }
 
-  // build Gemini: la chiave resta in localStorage
+  // build DeepSeek: la chiave resta in localStorage
 
   document.addEventListener('visibilitychange', onStudyVisibility);
   window.addEventListener('pagehide', () => flushStudyTime(false));

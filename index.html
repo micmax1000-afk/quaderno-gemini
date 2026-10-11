@@ -10,7 +10,7 @@
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icons/icon-192.png">
 <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
-<title>Quaderno d'Inglese — Gemini (privato)</title>
+<title>Quaderno d'Inglese — DeepSeek (privato)</title>
 <link rel="stylesheet" href="css/fonts.css">
 <link rel="stylesheet" href="css/app.css">
 </head>
@@ -22,7 +22,7 @@
       <span class="brand-flag">🇬🇧</span>
       <div>
         <strong>Quaderno</strong>
-        <small id="topModelHint">Gemini</small>
+        <small id="topModelHint">DeepSeek</small>
       </div>
     </div>
     <button type="button" class="icon-btn" id="themeToggle" title="Tema" aria-label="Cambia tema">◐</button>
@@ -76,7 +76,7 @@
       </div>
       <div class="card soft" id="homeTip">
         <strong>Suggerimento</strong>
-        <p id="homeTipText">Corso offline + Tutor Gemini (Impostazioni → API key) per spiegare le lezioni A1–B2.</p>
+        <p id="homeTipText">Corso offline + Tutor DeepSeek (Impostazioni → API key) per spiegare le lezioni A1–B2.</p>
       </div>
     </section>
 
@@ -97,7 +97,7 @@
       </div>
       <div class="chat-thread" id="talkThread">
         <div class="empty-chat" id="talkEmpty">
-          🎬 Dialogo guidato · 🎙️ parla la risposta · Gemini corregge. Oppure chat libera con key.
+          🎬 Dialogo guidato · 🎙️ parla la risposta · DeepSeek corregge. Oppure chat libera con key.
         </div>
       </div>
       <div class="composer talk-composer">
@@ -134,7 +134,7 @@
         </div>
         <button type="button" class="mic-big" id="rtMic" title="Parla">🎙️</button>
         <p class="hint" id="rtHint">Ascolta, poi ripeti ad alta voce</p>
-        <button type="button" class="ghost-btn" id="rtGemBtn" style="width:100%;margin-top:8px">🤖 Valuta la pronuncia con Gemini</button>
+        <button type="button" class="ghost-btn" id="rtGemBtn" style="width:100%;margin-top:8px">🤖 Valuta la pronuncia con DeepSeek</button>
         <div id="rtGemOut" class="gem-out"></div>
       </div>
       <div class="card result-card" id="rtResult" hidden>
@@ -296,8 +296,8 @@
             <p class="hint" id="courseLessonDesc">Parole, frasi e quiz offline.</p>
           </div>
           <div class="btn-row" style="flex-wrap:wrap;justify-content:flex-end;gap:6px">
-            <button type="button" class="primary-btn" id="courseTutorExplain" title="Spiega con Gemini">🎓 Spiega</button>
-            <button type="button" class="ghost-btn" id="courseGenPhrases" title="5 frasi con Gemini">✨ 5 frasi</button>
+            <button type="button" class="primary-btn" id="courseTutorExplain" title="Spiega con DeepSeek">🎓 Spiega</button>
+            <button type="button" class="ghost-btn" id="courseGenPhrases" title="5 frasi con DeepSeek">✨ 5 frasi</button>
             <button type="button" class="ghost-btn" id="courseBack">Chiudi</button>
           </div>
         </div>
@@ -333,7 +333,7 @@
               <button type="button" class="ghost-btn" id="coursePracticeListen">🔊 Ascolta</button>
               <button type="button" class="ghost-btn" id="coursePracticeSlow">🐢 Lenta</button>
               <button type="button" class="primary-btn" id="coursePracticeSpeak">🎤 Parla</button>
-              <button type="button" class="ghost-btn" id="coursePracticeGem">🤖 Gemini</button>
+              <button type="button" class="ghost-btn" id="coursePracticeGem">🤖 DeepSeek</button>
             </div>
             <div class="hint" id="coursePracticeResult"></div>
             <div id="coursePracticeGemOut" class="gem-out"></div>
@@ -379,7 +379,7 @@
     </section>
 
 
-    <!-- TUTOR GEMINI -->
+    <!-- TUTOR AI -->
     <section class="screen" data-screen="tutor">
       <div class="screen-head">
         <h2>Tutor AI</h2>
@@ -433,21 +433,17 @@
 
 
       <div class="card settings-card" style="border-color: color-mix(in srgb, #a78bfa 40%, transparent);">
-        <h3>🤖 Gemini (solo tua copia)</h3>
-        <p class="hint">Inserisci la tua API key Google AI Studio. Non viene inviata a nessun server tuo: solo a Google. Non pubblicare questa build sullo store.</p>
+        <h3>🤖 DeepSeek (solo tua copia)</h3>
+        <p class="hint">Inserisci la tua API key DeepSeek (platform.deepseek.com → API keys). Viene inviata solo a DeepSeek. Non pubblicare questa build sullo store.</p>
         <label class="field">
           <span>API Key</span>
-          <input type="password" id="apiKey" placeholder="AIza…" autocomplete="off" spellcheck="false">
+          <input type="password" id="apiKey" placeholder="sk-…" autocomplete="off" spellcheck="false">
         </label>
         <label class="field">
           <span>Modello</span>
           <select id="model">
-            <option value="gemini-3.6-flash">gemini-3.6-flash</option>
-            <option value="gemini-3.5-flash">gemini-3.5-flash</option>
-            <option value="gemini-3.5-flash-lite">gemini-3.5-flash-lite</option>
-            <option value="gemini-3.1-flash-lite">gemini-3.1-flash-lite</option>
-            <option value="gemini-3.7-flash">gemini-3.7-flash</option>
-            <option value="gemini-3.8-flash">gemini-3.8-flash</option>
+            <option value="deepseek-chat">deepseek-chat (veloce)</option>
+            <option value="deepseek-reasoner">deepseek-reasoner (ragiona, più lento)</option>
           </select>
         </label>
         <label class="toggle">
@@ -518,7 +514,7 @@
         <input type="file" id="importFile" accept="application/json" hidden>
       </div>
 
-      <p class="version">Quaderno Gemini PRIVATO · non pubblicare</p>
+      <p class="version">Quaderno DeepSeek PRIVATO · non pubblicare</p>
     </section>
   </main>
 
@@ -541,7 +537,7 @@
 <script src="data/course-plus-a2.js"></script>
 <script src="data/course-plus-b1.js"></script>
 <script src="data/course-plus-b2.js"></script>
-<script src="js/gemini.js"></script>
+<script src="js/deepseek.js"></script>
 <script src="js/app.js"></script>
 </body>
 </html>

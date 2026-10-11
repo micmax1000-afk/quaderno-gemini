@@ -1,5 +1,5 @@
 {
-  "version": "16.36-gemini-capacitor-8",
-  "date": "2026-09-28",
-  "note": "Tutor a schermo unico: lezione con regola ed errori nel contesto, conversazione guidata, i miei errori"
+  "version": "16.37-deepseek-capacitor-8",
+  "date": "2026-10-11",
+  "note": "AI passata da Gemini a DeepSeek (chiave sk-… in Impostazioni)"
 }

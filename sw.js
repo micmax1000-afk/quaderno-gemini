@@ -1,10 +1,10 @@
-const CACHE = 'quaderno-gemini-private-v14';
+const CACHE = 'quaderno-gemini-private-v15';
 const CORE = [
   './',
   './index.html',
   './css/fonts.css',
   './css/app.css',
-  './js/gemini.js',
+  './js/deepseek.js',
   './js/app.js',
   './manifest.webmanifest',
   './icons/icon-192.png',
@@ -60,6 +60,7 @@ self.addEventListener('fetch', (event) => {
   if (event.request.method !== 'GET') return;
   const url = new URL(event.request.url);
   if (url.hostname.includes('generativelanguage.googleapis.com')) return;
+  if (url.hostname.includes('api.deepseek.com')) return;
   if (url.hostname.includes('fonts.googleapis.com') || url.hostname.includes('fonts.gstatic.com'))
     return;
 

@@ -5,6 +5,7 @@
 Questa cartella è una copia privata basata su v16.32 offline, con:
 
 - AI a scelta in Impostazioni: **Groq** (gratis, predefinito) o **DeepSeek** (a pagamento) — prima era Gemini
+- Sezione **Parole** (barra in basso): lezioni a esercizi (presentazione, ascolta e scegli, componi la parola, completa la frase, pronuncia), ripasso dilazionato, dizionario con preferiti, lezioni personali, 27 lezioni tematiche + Oxford 3000 per livello
 - Correzione **Scrivi** con AI (oltre al feedback offline)
 - **Chat libera** in Dialoghi (senza script 🎬) se c’è la chiave
 - Valutazione pronuncia su **Ripeti** con AI (con Groq: registrazione trascritta da Whisper; con DeepSeek: riconoscimento vocale del telefono)

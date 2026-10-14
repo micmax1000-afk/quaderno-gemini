@@ -48,6 +48,11 @@
           <strong>Corso A1–A2</strong>
           <small id="homeCourseSub">94 lezioni · offline</small>
         </button>
+        <button type="button" class="action-card primary words-home-card" data-go="words">
+          <span class="ac-icon">🔤</span>
+          <strong>Parole</strong>
+          <small id="homeWordsSub">Lezioni a esercizi · dizionario</small>
+        </button>
         <button type="button" class="action-card" id="homeReviewCard">
           <span class="ac-icon">🔁</span>
           <strong>Ripasso errori</strong>
@@ -245,6 +250,22 @@
     </section>
 
     
+    <!-- PAROLE (lezioni a esercizi + dizionario) -->
+    <section class="screen" data-screen="words">
+      <div class="wd-searchbar">
+        <input type="search" id="wdSearch" placeholder="Cerca una lezione" autocomplete="off">
+        <button type="button" class="icon-btn" id="wdAddWord" title="Aggiungi parola" hidden>＋</button>
+      </div>
+      <div class="wd-tabs" id="wdTabs">
+        <button type="button" data-wt="lessons" class="active">Lezioni</button>
+        <button type="button" data-wt="dict">Dizionario</button>
+        <button type="button" data-wt="grammar">Grammatica</button>
+      </div>
+      <div class="wd-panel active" data-wt="lessons" id="wdLessons"></div>
+      <div class="wd-panel" data-wt="dict" id="wdDict"></div>
+      <div class="wd-panel" data-wt="grammar" id="wdGrammar"></div>
+    </section>
+
     <!-- COURSE A1 -->
     <section class="screen" data-screen="course">
       <!-- Lista lezioni -->
@@ -530,7 +551,7 @@
     <button type="button" data-screen="home" class="active"><span>🏠</span>Home</button>
     <button type="button" data-screen="talk"><span>💬</span>Dialoghi</button>
     <button type="button" data-screen="tutor"><span>🎓</span>Tutor</button>
-    <button type="button" data-screen="learn"><span>📚</span>Impara</button>
+    <button type="button" data-screen="words"><span>🔤</span>Parole</button>
     <button type="button" data-screen="settings"><span>⚙️</span>Set</button>
   </nav>
 </div>
@@ -545,6 +566,8 @@
 <script src="data/course-plus-b1.js"></script>
 <script src="data/course-plus-b2.js"></script>
 <script src="js/ai.js"></script>
+<script src="data/word-themes.js"></script>
+<script src="js/words.js"></script>
 <script src="js/app.js"></script>
 </body>
 </html>

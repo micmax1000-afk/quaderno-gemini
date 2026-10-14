@@ -102,7 +102,7 @@
   let studyScreenActive = false;
 
   function isStudyScreen(name) {
-    return name === 'talk' || name === 'repeat' || name === 'learn' || name === 'course' || name === 'tutor';
+    return name === 'talk' || name === 'repeat' || name === 'learn' || name === 'course' || name === 'tutor' || name === 'words';
   }
 
   function flushStudyTime(forceHomeUpdate) {
@@ -453,6 +453,9 @@
       updateHome();
     }
     if (name === 'course') renderCourseList();
+    if (name === 'words') {
+      try { window.QuadernoWords && window.QuadernoWords.render(); } catch (e) { console.warn(e); }
+    }
     if (name === 'repeat') {
       try { initListenChips(); } catch (_) {}
     }
@@ -759,8 +762,14 @@
           ? 'Completato · puoi ripetere'
           : courseDone + '/' + courseTotal + ' lezioni · continua';
     }
-    const hint = $('#topModelHint');
-    if (hint) hint.textContent = 'Offline';
+    try { updateKeyStatus(); } catch (_) {}
+    const wsub = $('#homeWordsSub');
+    if (wsub && window.QuadernoWords) {
+      try {
+        const ws = window.QuadernoWords.stats();
+        wsub.textContent = ws.learned + ' imparate' + (ws.due ? ' · ' + ws.due + ' da ripassare' : ' · lezioni a esercizi');
+      } catch (_) {}
+    }
     if (courseDone < courseTotal) {
       tip.textContent = `Corso: ${courseDone}/${courseTotal} lezioni. Tocca la card in alto per continuare.`;
     } else if (dueCards().length > 0) {
@@ -4047,6 +4056,26 @@
   }
 
   // build AI: la chiave resta in localStorage
+
+  // Helper per i moduli esterni (js/words.js)
+  window.QuadernoApp = {
+    speak,
+    ttsStop,
+    speechAvailable,
+    startRecognition: (lang, onResult, onError, target) => {
+      recTarget = target || '';
+      return startRecognition(lang, onResult, onError);
+    },
+    offlineEvaluate,
+    lookupSentenceIt,
+    touchStudy,
+    showScreen,
+    courseDone: (id) => !!(loadCourseProgress().done || {})[id],
+    openCourseLesson: (id) => {
+      showScreen('course');
+      setTimeout(() => openLesson(id), 30);
+    }
+  };
 
   document.addEventListener('visibilitychange', onStudyVisibility);
   window.addEventListener('pagehide', () => flushStudyTime(false));

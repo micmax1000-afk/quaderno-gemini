@@ -1,10 +1,12 @@
-const CACHE = 'quaderno-gemini-private-v16';
+const CACHE = 'quaderno-gemini-private-v17';
 const CORE = [
   './',
   './index.html',
   './css/fonts.css',
   './css/app.css',
   './js/ai.js',
+  './js/words.js',
+  './data/word-themes.js',
   './js/app.js',
   './manifest.webmanifest',
   './icons/icon-192.png',

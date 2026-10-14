@@ -1,5 +1,5 @@
 {
-  "version": "16.38-groq-capacitor-8",
-  "date": "2026-10-11",
-  "note": "Provider AI a scelta: Groq (gratis, predefinito) o DeepSeek; pronuncia con Whisper su Groq"
+  "version": "16.39-parole-capacitor-8",
+  "date": "2026-10-14",
+  "note": "Nuova sezione Parole: lezioni a esercizi, ripasso dilazionato, dizionario e lezioni personali"
 }

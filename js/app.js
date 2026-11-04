@@ -170,7 +170,7 @@
   function applyTheme(t) {
     document.documentElement.setAttribute('data-theme', t);
     const meta = $('#themeColorMeta');
-    if (meta) meta.content = t === 'light' ? '#f0f4f8' : '#0b1220';
+    if (meta) meta.content = t === 'light' ? '#f6f5f1' : '#0a0f1d';
     localStorage.setItem(STORAGE.theme, t);
   }
   function initTheme() {
@@ -3029,6 +3029,8 @@
     if (badge) badge.textContent = doneCount + '/' + total;
     const ring = $('#courseRingPct');
     if (ring) ring.textContent = pct + '%';
+    const ringEl = $('#courseRing');
+    if (ringEl) ringEl.style.setProperty('--p', pct);
     const bar = $('#courseProgressBar');
     if (bar) bar.style.width = pct + '%';
     const heroTitle = $('#courseHeroTitle');

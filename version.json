@@ -1,5 +1,5 @@
 {
-  "version": "16.37-gemini-capacitor-8",
-  "date": "2026-11-04",
-  "note": "Restyling grafico v2: palette, card, nav flottante, chat e pulsanti"
+  "version": "1.1.0",
+  "date": "2026-12-21",
+  "note": "Aggiornamenti automatici da GitHub Releases: controllo ogni 12 ore, notifica di nuova versione e installazione guidata (Impostazioni → App)"
 }

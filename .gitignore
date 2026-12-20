@@ -8,3 +8,7 @@ local.properties
 *.keystore
 dist/
 www/
+
+# Il codice Android dei plugin locali va nel repo (android/ dell'app è generato in CI)
+!plugins/*/android/
+!plugins/*/android/**

@@ -52,6 +52,17 @@ npx cap sync android
 ## Non pubblicare
 Non caricare questa build sul Play Store con la tua chiave o senza policy adeguate.
 
+## Aggiornamenti automatici (dalla 1.1.0)
+Plugin locale `plugins/app-updater` (permessi e FileProvider nel suo
+manifest, perché `android/` è generato in CI): controllo GitHub Releases
+ogni 12 ore, notifica una volta per build, dialogo con note, download con
+progresso, verifica della stessa firma e installazione guidata.
+Impostazioni → App: versione/build, «Controlla aggiornamenti» e
+interruttore degli avvisi. Il workflow che pubblica le release
+`v<versione>-b<1000+run_number>` è pronto in `docs/workflow-build-apk.yml`
+e va incollato una volta sola in `.github/workflows/build-apk.yml`
+(prima di unire la PR): vedi README, sezione «Aggiornamenti automatici».
+
 ## Firma fissa (aggiornare senza disinstallare)
 La Action usa `resources/signing/quaderno-debug.keystore` (chiave debug fissa, password `android`,
 alias `androiddebugkey`). Così ogni APK nuovo si installa sopra il precedente e i dati restano.

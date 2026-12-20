@@ -503,6 +503,13 @@
 
       <div class="card settings-card">
         <h3>App</h3>
+        <p class="hint" id="appVersion">Versione 1.1.0</p>
+        <button type="button" class="ghost-btn" id="checkUpdates" style="width:100%">🔄 Controlla aggiornamenti</button>
+        <label class="toggle">
+          <span>Avvisi automatici nuove versioni</span>
+          <input type="checkbox" id="autoUpdateCheck" checked>
+        </label>
+        <p class="hint" id="updateStatus"></p>
         <button type="button" class="primary-btn" id="installBtn" style="display:none;width:100%">📲 Installa sul telefono</button>
         <p class="hint" id="installHint">Su Android: menu browser → «Aggiungi a schermata Home».</p>
         <button type="button" class="ghost-btn" id="backupNow" style="width:100%;margin-top:8px">💾 Backup rapido</button>
@@ -519,7 +526,7 @@
         <input type="file" id="importFile" accept="application/json" hidden>
       </div>
 
-      <p class="version">Quaderno Gemini PRIVATO · non pubblicare</p>
+      <p class="version">Quaderno Gemini 1.1.0 · PRIVATO · non pubblicare</p>
     </section>
   </main>
 
@@ -543,6 +550,7 @@
 <script src="data/course-plus-b1.js"></script>
 <script src="data/course-plus-b2.js"></script>
 <script src="js/gemini.js"></script>
+<script src="js/updater.js"></script>
 <script src="js/app.js"></script>
 </body>
 </html>

@@ -1,6 +1,6 @@
 {
   "name": "quaderno-gemini-private",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "description": "Quaderno d'Inglese — build privata con Gemini (Capacitor)",
   "private": true,
   "scripts": {
@@ -20,7 +20,8 @@
     "@capacitor/keyboard": "^7.0.1",
     "@capacitor/share": "^7.0.4",
     "@capacitor/splash-screen": "^7.0.1",
-    "@capacitor/status-bar": "^7.0.1"
+    "@capacitor/status-bar": "^7.0.1",
+    "app-updater": "file:plugins/app-updater"
   },
   "devDependencies": {
     "@capacitor/cli": "^7.4.2"
